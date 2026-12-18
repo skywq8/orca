@@ -1,0 +1,43 @@
+{
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "triad-workbench",
+  "name": "Triad Workbench",
+  "version": "0.1.0",
+  "description": "L1 zero-conflict workbench panel skeleton for orca-triad-studio.",
+  "engines": {
+    "orca": ">=1.4.246"
+  },
+  "pluginApi": 1,
+  "main": "worker/main.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "status",
+        "title": "Triad Workbench",
+        "icon": "blocks",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "settings": [
+      {
+        "key": "defaultTier",
+        "title": "Default workflow tier",
+        "description": "Default intake tier displayed in the Triad Workbench panel.",
+        "type": "string",
+        "enum": ["T0", "T1", "T2"],
+        "enumLabels": ["T0 Quick Fix", "T1 Standard", "T2 Plan Protocol"],
+        "default": "T1"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "agent:read"
+    }
+  ]
+}
