@@ -35846,5 +35846,38 @@
   "forms": {
     "required": "This field is required.",
     "port": "Enter a port from 1 to 65535."
+  },
+  "triad": {
+    "studio": {
+      "errorTitle": "Triad Studio hit an error.",
+      "errorDescription": "Retry Triad Studio or exit back to the Orca workspace."
+    },
+    "switch": {
+      "label": "Triad",
+      "exitAria": "Exit Triad Mode",
+      "enterAria": "Enter Triad Mode",
+      "exitTooltip": "Exit Triad Mode ({{shortcut}})",
+      "enterTooltip": "Enter Triad Mode ({{shortcut}})"
+    },
+    "shell": {
+      "unassigned": "Unassigned",
+      "title": "Triad Studio",
+      "loading": "Loading Triad Studio state...",
+      "desktopOnlyTitle": "Desktop Only",
+      "desktopOnlyBody": "Triad Mode requires the Orca desktop app to orchestrate local worktrees and agent sessions.",
+      "errorTitle": "Failed to load Triad Studio",
+      "retry": "Retry",
+      "readyTitle": "Triad Mode Ready",
+      "seq": "seq {{value0}}",
+      "configDiagnosticsTitle": "Triad config needs attention",
+      "configLoadFailed": "The saved Triad config could not be loaded; saving is disabled until the file is fixed.",
+      "roleCoordinator": "Coordinator",
+      "roleExecutor": "Executor",
+      "roleAdvisor": "Advisor",
+      "summary": "Active runs: {{count}}. Full Triad Studio views and CDP checks ship in Plan 1C."
+    },
+    "web": {
+      "desktopOnly": "Triad Mode requires the Orca desktop app."
+    }
   }
 }

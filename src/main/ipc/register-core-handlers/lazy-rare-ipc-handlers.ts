@@ -1,4 +1,5 @@
 import type { Store } from '../../persistence/loading-store/store'
+import { TRIAD_IPC_HANDLE_CHANNELS } from '../../../shared/triad-studio/triad-channels'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
 export const NOTEBOOK_IPC_CHANNELS = [
@@ -64,5 +65,10 @@ export function registerLazyRareIpcHandlers(store: Store): void {
   registerLazyIpcHandleGroup(LINK_PREVIEW_IPC_CHANNELS, async (ipc) => {
     const { registerLinkPreviewHandlers } = await import('../link-preview')
     registerLinkPreviewHandlers(ipc)
+  })
+  registerLazyIpcHandleGroup(TRIAD_IPC_HANDLE_CHANNELS, async (ipc) => {
+    const { registerDefaultTriadIpcHandlers } =
+      await import('../../triad-studio/triad-ipc-handlers')
+    await registerDefaultTriadIpcHandlers(ipc)
   })
 }

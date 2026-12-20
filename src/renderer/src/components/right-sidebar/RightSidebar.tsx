@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
 import { RightSidebarPendingBotChats } from './RightSidebarPendingBotChats'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
+import { TriadModeSwitch } from '@/components/triad-studio/TriadModeSwitch'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
@@ -82,8 +83,7 @@ function RightSidebarInner(): React.JSX.Element {
   const settingsFocusRequested = useAppStoreKey('aiVaultSearchFocusRequested')
   const lastRouteRequestId = useRef(seenVaultFocusRouteRequestId)
   const [focusVaultSearch, setFocusVaultSearch] = useState(false)
-  const setRightSidebarWidth = appStoreActions.setRightSidebarWidth
-  const toggleRightSidebar = appStoreActions.toggleRightSidebar
+  const { setRightSidebarWidth, toggleRightSidebar, setActivityBarPosition } = appStoreActions
   // Creation keeps the prior worktree active until handoff, so its panels would show that worktree.
   const creatingWorktree = useAppStore(selectWorktreeCreationSurfaceShown)
   const pendingBot = useSharedBotPendingBot()
@@ -91,7 +91,6 @@ function RightSidebarInner(): React.JSX.Element {
     s.rightSidebarOpen && !creatingWorktree ? getActiveChecksStatus(s) : null
   )
   const activityBarPosition = useAppStoreKey('activityBarPosition')
-  const setActivityBarPosition = appStoreActions.setActivityBarPosition
   const [topActivityStripWidth, setTopActivityStripWidth] = useState<number | null>(null)
   const {
     visibleItems: availableItems,
@@ -263,25 +262,31 @@ function RightSidebarInner(): React.JSX.Element {
     />
   ))
 
+  const toggleTooltip = t(
+    'auto.components.right.sidebar.index.9fffaf17c1',
+    'Toggle right sidebar ({{value0}})',
+    { value0: rightSidebarShortcut }
+  )
   const closeButton = rightSidebarOpen ? (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          className="sidebar-toggle mr-1"
-          onClick={toggleRightSidebar}
-          {...keepPaneFocusPressProps}
-          aria-label={t('auto.components.right.sidebar.index.e8e2e4ce74', 'Toggle right sidebar')}
-        >
-          <SidebarToggleIcon side="right" size={16} />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={6}>
-        {t('auto.components.right.sidebar.index.9fffaf17c1', 'Toggle right sidebar ({{value0}})', {
-          value0: rightSidebarShortcut
-        })}
-      </TooltipContent>
-    </Tooltip>
+    <>
+      <TriadModeSwitch />
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            className="sidebar-toggle mr-1"
+            onClick={toggleRightSidebar}
+            {...keepPaneFocusPressProps}
+            aria-label={t('auto.components.right.sidebar.index.e8e2e4ce74', 'Toggle right sidebar')}
+          >
+            <SidebarToggleIcon side="right" size={16} />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={6}>
+          {toggleTooltip}
+        </TooltipContent>
+      </Tooltip>
+    </>
   ) : null
 
   const topActivityBarProps = {

@@ -43,6 +43,7 @@ import { createWebPlatformApi } from './preload-api/host-capabilities/web-platfo
 import { createWebPluginsApi } from './preload-api/host-capabilities/web-plugins-api'
 import { createRateLimitsApi } from './preload-api/agents/web-rate-limits-api'
 import { createReposApi } from './preload-api/workspaces/web-repositories-api'
+import { createWebTriadApi } from './preload-api/triad/web-triad-api'
 import { createHooksApi, createRuntimeNamespaceApi } from './preload-api/web-review-api'
 import { createWebJiraApi } from './preload-api/jira/web-jira-api'
 import { callRuntimeResult } from './runtime/client/web-runtime-calls'
@@ -218,6 +219,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     },
     ...createWebAgentStatusApi(),
     ...createWebMobileApi(),
-    ...createWebTelemetryApi()
+    ...createWebTelemetryApi(),
+    triad: createWebTriadApi()
   }
 }
