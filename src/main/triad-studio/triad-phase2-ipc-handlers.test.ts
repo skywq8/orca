@@ -248,4 +248,54 @@ describe('registerTriadPhase2IpcHandlers', () => {
     })
     expect(h.threadStore.appendMessage).not.toHaveBeenCalled()
   })
+
+  it.each([
+    ['gateBefore', 'yes'],
+    ['maxRetries', '1'],
+    ['worktreePolicy', 'invalid']
+  ])('rejects a dag node whose %s has the wrong type', async (field, value) => {
+    const h = makeDeps()
+    const { invoke } = register(h.deps)
+    const template = createDefaultTriadDagTemplate()
+    const node = { ...template.nodes[0], [field]: value }
+    const invalid = { ...template, nodes: [node] }
+    const saved = await invoke(TRIAD_PHASE2_IPC_CHANNELS.saveDagTemplate, invalid)
+    expect(saved).toEqual({
+      ok: false,
+      code: 'invalid_payload',
+      message: 'Invalid saveDagTemplate payload.'
+    })
+    expect(h.dagStore.saveTemplate).not.toHaveBeenCalled()
+    const run = await invoke(TRIAD_PHASE2_IPC_CHANNELS.runDagStep, {
+      template: invalid,
+      runId: 'run-phase2',
+      states: [],
+      approvedGateIds: []
+    })
+    expect(run).toEqual({
+      ok: false,
+      code: 'invalid_payload',
+      message: 'Invalid runDagStep payload.'
+    })
+    expect(h.getRoles).not.toHaveBeenCalled()
+    expect(h.runDagNode).not.toHaveBeenCalled()
+  })
+
+  it('returns a persistence failure for an invalid mention payload', async () => {
+    const h = makeDeps()
+    const { invoke } = register(h.deps)
+    const result = await invoke(TRIAD_PHASE2_IPC_CHANNELS.sendThreadMention, {
+      threadId: 'thread-1',
+      messageId: 'msg-1',
+      knownAgents: ['claude']
+    })
+    expect(result).toEqual({
+      mentions: [],
+      dispatches: [],
+      message: null,
+      persistenceError: 'invalid_payload: Invalid sendThreadMention payload.'
+    })
+    expect(h.threadStore.appendMessage).not.toHaveBeenCalled()
+    expect(h.deliverMentionTarget).not.toHaveBeenCalled()
+  })
 })

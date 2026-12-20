@@ -122,6 +122,7 @@ type NodeEditorProps = { node: NodeDraft; index: number; ops: EditorOps }
 
 function NodeEditor({ node, index, ops }: NodeEditorProps): React.JSX.Element {
   const t = useTranslate()
+  const key = node.rowKey
   const agent = node.kind === 'agent'
   const retry = node.maxRetries === '1'
   const patch = (p: Partial<NodeDraft>): void => ops.patch(index, p)
@@ -157,13 +158,13 @@ function NodeEditor({ node, index, ops }: NodeEditorProps): React.JSX.Element {
         <Field v={node.dependsOn} l={L.deps} d={ops.d} set={(v) => patch({ dependsOn: v })} />
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <CheckRow id={`dag-kind-${index}`} l={L.gateNode} c={!agent} d={ops.d} set={setKind} />
+        <CheckRow id={`dag-kind-${key}`} l={L.gateNode} c={!agent} d={ops.d} set={setKind} />
         {agent ? (
-          <CheckRow id={`dag-retry-${index}`} l={L.retry} c={retry} d={ops.d} set={setRetry} />
+          <CheckRow id={`dag-retry-${key}`} l={L.retry} c={retry} d={ops.d} set={setRetry} />
         ) : null}
         {agent ? (
           <CheckRow
-            id={`dag-gate-${index}`}
+            id={`dag-gate-${key}`}
             l={L.gateBefore}
             c={node.gateBefore}
             d={ops.d}

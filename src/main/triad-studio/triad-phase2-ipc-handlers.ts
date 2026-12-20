@@ -1,5 +1,6 @@
 import type { IpcHandleListener, IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import {
+  isTriadWorktreePolicy,
   TRIAD_DAG_SCHEMA_VERSION,
   validateTriadDagTemplate,
   type TriadDagNode,
@@ -46,18 +47,20 @@ export type TriadPhase2IpcHandlerDeps = {
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v)
-const badPayload = (message: string): TriadGuardResult<never> => ({
-  ok: false,
-  code: 'invalid_payload',
-  message
+const badPayload = (message: string): TriadGuardResult<never> => {
+  return { ok: false, code: 'invalid_payload', message }
+}
+const invalidMentionPayload = (persistenceError: string): TriadSendThreadMentionPayload => ({
+  mentions: [],
+  dispatches: [],
+  message: null,
+  persistenceError
 })
 const isStageStatus = (v: unknown): v is TriadStageStatus =>
   TRIAD_DAG_RUNTIME_STATUSES.some((status) => status === v)
-const DELIVERY_STATUSES: ReadonlySet<string> = new Set(
-  'journaled queued handed-to-terminal pending-timeout not-delivered unconfirmed refused cancelled'.split(
-    ' '
-  )
-)
+const DELIVERY_STATUS_LIST =
+  'journaled queued handed-to-terminal pending-timeout not-delivered unconfirmed refused cancelled'
+const DELIVERY_STATUSES: ReadonlySet<string> = new Set(DELIVERY_STATUS_LIST.split(' '))
 const isDeliveryStatus = (v: unknown): v is TriadDeliveryStatus =>
   typeof v === 'string' && DELIVERY_STATUSES.has(v)
 
@@ -65,46 +68,42 @@ function parseStringArray(raw: unknown): string[] | null {
   if (raw === undefined) {
     return []
   }
-  return Array.isArray(raw) && raw.every((item): item is string => typeof item === 'string')
-    ? raw
-    : null
+  const ok = Array.isArray(raw) && raw.every((item): item is string => typeof item === 'string')
+  return ok ? raw : null
 }
 
-function isDagNode(raw: unknown): raw is TriadDagNode {
-  return (
-    isRecord(raw) &&
-    typeof raw.id === 'string' &&
-    typeof raw.label === 'string' &&
-    (raw.kind === 'agent' || raw.kind === 'gate') &&
-    Array.isArray(raw.dependsOn) &&
-    raw.dependsOn.every((item) => typeof item === 'string') &&
-    (raw.agent === undefined || typeof raw.agent === 'string')
-  )
-}
+const isDagNode = (raw: unknown): raw is TriadDagNode =>
+  isRecord(raw) &&
+  typeof raw.id === 'string' &&
+  typeof raw.label === 'string' &&
+  (raw.kind === 'agent' || raw.kind === 'gate') &&
+  Array.isArray(raw.dependsOn) &&
+  raw.dependsOn.every((item) => typeof item === 'string') &&
+  (raw.agent === undefined || typeof raw.agent === 'string') &&
+  (raw.model === undefined || typeof raw.model === 'string') &&
+  (raw.reasoningEffort === undefined || typeof raw.reasoningEffort === 'string') &&
+  (raw.promptTemplate === undefined || typeof raw.promptTemplate === 'string') &&
+  (raw.gateBefore === undefined || typeof raw.gateBefore === 'boolean') &&
+  (raw.maxRetries === undefined || typeof raw.maxRetries === 'number') &&
+  (raw.worktreePolicy === undefined || isTriadWorktreePolicy(raw.worktreePolicy))
 
-function isDagTemplate(raw: unknown): raw is TriadDagTemplate {
-  return (
-    isRecord(raw) &&
-    raw.version === TRIAD_DAG_SCHEMA_VERSION &&
-    typeof raw.id === 'string' &&
-    typeof raw.name === 'string' &&
-    typeof raw.maxConcurrency === 'number' &&
-    Array.isArray(raw.nodes) &&
-    raw.nodes.every(isDagNode)
-  )
-}
+const isDagTemplate = (raw: unknown): raw is TriadDagTemplate =>
+  isRecord(raw) &&
+  raw.version === TRIAD_DAG_SCHEMA_VERSION &&
+  typeof raw.id === 'string' &&
+  typeof raw.name === 'string' &&
+  typeof raw.maxConcurrency === 'number' &&
+  Array.isArray(raw.nodes) &&
+  raw.nodes.every(isDagNode)
 
-function isRuntimeState(raw: unknown): raw is TriadDagNodeRuntimePayload {
-  return (
-    isRecord(raw) &&
-    typeof raw.nodeId === 'string' &&
-    isStageStatus(raw.status) &&
-    typeof raw.attemptCount === 'number' &&
-    (raw.deliveryStatus === undefined || isDeliveryStatus(raw.deliveryStatus)) &&
-    (raw.operationId === undefined || typeof raw.operationId === 'string') &&
-    (raw.reason === undefined || typeof raw.reason === 'string')
-  )
-}
+const isRuntimeState = (raw: unknown): raw is TriadDagNodeRuntimePayload =>
+  isRecord(raw) &&
+  typeof raw.nodeId === 'string' &&
+  isStageStatus(raw.status) &&
+  typeof raw.attemptCount === 'number' &&
+  (raw.deliveryStatus === undefined || isDeliveryStatus(raw.deliveryStatus)) &&
+  (raw.operationId === undefined || typeof raw.operationId === 'string') &&
+  (raw.reason === undefined || typeof raw.reason === 'string')
 
 function parseRuntimeStates(raw: unknown): TriadDagNodeRuntimePayload[] | null {
   if (raw === undefined) {
@@ -120,11 +119,8 @@ function toGuardFailure(error: unknown): TriadGuardResult<never> {
   if (error instanceof TriadUnauthorizedSenderError) {
     throw error
   }
-  return {
-    ok: false,
-    code: 'triad_ipc_error',
-    message: error instanceof Error ? error.message : String(error)
-  }
+  const message = error instanceof Error ? error.message : String(error)
+  return { ok: false, code: 'triad_ipc_error', message }
 }
 
 export function registerTriadPhase2IpcHandlers(
@@ -137,11 +133,9 @@ export function registerTriadPhase2IpcHandlers(
   ): void => {
     ipc.handle(channel, async (event, payload) => {
       assertTriadTrustedSender(deps.isTrustedSender(event.sender), channel)
-      try {
-        return await handler(event, payload)
-      } catch (error) {
-        return toGuardFailure(error)
-      }
+      return Promise.resolve()
+        .then(() => handler(event, payload))
+        .catch(toGuardFailure)
     })
   }
   registerTrustedHandle(TRIAD_PHASE2_IPC_CHANNELS.listDagTemplates, deps.dagStore.loadTemplates)
@@ -219,11 +213,11 @@ export function registerTriadPhase2IpcHandlers(
       typeof raw.messageId !== 'string' ||
       typeof raw.content !== 'string'
     ) {
-      return badPayload('Invalid sendThreadMention payload.')
+      return invalidMentionPayload('invalid_payload: Invalid sendThreadMention payload.')
     }
     const knownAgents = parseStringArray(raw.knownAgents)
     if (!knownAgents || (raw.author !== undefined && typeof raw.author !== 'string')) {
-      return badPayload('Invalid sendThreadMention payload.')
+      return invalidMentionPayload('invalid_payload: Invalid sendThreadMention payload.')
     }
     const author = typeof raw.author === 'string' ? raw.author : undefined
     const dispatched = await dispatchTriadMentions({
@@ -236,12 +230,7 @@ export function registerTriadPhase2IpcHandlers(
       ...(author === undefined ? {} : { author })
     })
     if (!dispatched.ok) {
-      return {
-        mentions: [],
-        dispatches: [],
-        message: null,
-        persistenceError: `${dispatched.code}: ${dispatched.message}`
-      }
+      return invalidMentionPayload(`${dispatched.code}: ${dispatched.message}`)
     }
     const outcome = dispatched.value
     const payload: TriadSendThreadMentionPayload = {

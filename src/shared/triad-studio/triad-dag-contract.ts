@@ -9,6 +9,14 @@ export const TRIAD_DAG_MAX_RETRIES_CAP = 1 as const
 
 export type TriadDagNodeKind = 'agent' | 'gate'
 
+export type TriadWorktreePolicy = 'isolated' | 'shared'
+
+export const TRIAD_DEFAULT_WORKTREE_POLICY = 'isolated' as const
+
+export function isTriadWorktreePolicy(value: unknown): value is TriadWorktreePolicy {
+  return value === 'isolated' || value === 'shared'
+}
+
 export type TriadDagNode = {
   id: string
   label: string
@@ -20,6 +28,7 @@ export type TriadDagNode = {
   dependsOn: string[]
   gateBefore?: boolean
   maxRetries?: number
+  worktreePolicy?: TriadWorktreePolicy
 }
 
 export type TriadDagTemplate = {
@@ -134,6 +143,12 @@ export function validateTriadDagTemplate(
       ) {
         return invalid('dag_invalid_max_retries', `Node ${nodeId} maxRetries must be 0 or 1.`)
       }
+    }
+    if (node.worktreePolicy !== undefined && !isTriadWorktreePolicy(node.worktreePolicy)) {
+      return invalid(
+        'dag_invalid_worktree_policy',
+        `Node ${nodeId} worktreePolicy must be 'isolated' or 'shared'.`
+      )
     }
   }
   const normalizedNodes: TriadDagNode[] = []

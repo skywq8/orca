@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   createDefaultTriadDagTemplate,
+  isTriadWorktreePolicy,
   selectReadyTriadDagNodes,
   validateTriadDagTemplate
 } from './triad-dag-contract'
@@ -266,5 +267,31 @@ describe('selectReadyTriadDagNodes', () => {
     )
     expect(selectReadyTriadDagNodes(templateOf(diamond, 2), oneRunning)).toEqual(['branch-b'])
     expect(selectReadyTriadDagNodes(templateOf(diamond, 1), oneRunning)).toEqual([])
+  })
+})
+
+describe('worktreePolicy validation', () => {
+  it('accepts isolated, shared and missing policies while preserving the value', () => {
+    for (const policy of ['isolated', 'shared', undefined] as const) {
+      const node: TriadDagNode = { ...root, worktreePolicy: policy }
+      const value = dagValue(validateTriadDagTemplate(templateOf([node]))).template.nodes[0]
+      expect(value?.worktreePolicy).toBe(policy)
+    }
+  })
+
+  it('only accepts isolated or shared as a policy', () => {
+    expect(isTriadWorktreePolicy('isolated')).toBe(true)
+    expect(isTriadWorktreePolicy('shared')).toBe(true)
+    expect(isTriadWorktreePolicy('other')).toBe(false)
+    expect(isTriadWorktreePolicy(null)).toBe(false)
+    expect(isTriadWorktreePolicy(1)).toBe(false)
+  })
+
+  it('rejects an unknown worktreePolicy with dag_invalid_worktree_policy', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: builds a raw invalid policy value on purpose to exercise the runtime validator.
+    const node = { ...root, worktreePolicy: 'elsewhere' } as unknown as TriadDagNode
+    expect(dagFailure(validateTriadDagTemplate(templateOf([node])))).toBe(
+      'dag_invalid_worktree_policy'
+    )
   })
 })
