@@ -53,28 +53,55 @@ export type TriadRollbackTarget = {
   sessionId?: string
 }
 
+export type TriadRollbackError = {
+  stage: 'stop' | 'remove'
+  target: string
+  code: string
+  message: string
+}
+
+export type TriadRollbackReport = { ok: boolean; errors: TriadRollbackError[] }
+
 export async function rollbackTriadProvisionedCompetitors(
   adapter: TriadOrchestrationAdapter,
   targets: readonly TriadRollbackTarget[]
-): Promise<void> {
+): Promise<TriadRollbackReport> {
+  const errors: TriadRollbackError[] = []
+  const seenSessions = new Set<string>()
+  const seenWorktrees = new Set<string>()
   for (let i = targets.length - 1; i >= 0; i--) {
     const sid = targets[i].sessionId?.trim()
-    if (sid) {
-      try {
-        await adapter.stopSession(sid)
-      } catch {
-        // Best-effort rollback; keep releasing the remaining targets.
-      }
+    if (!sid || seenSessions.has(sid)) {
+      continue
     }
-    const wt = targets[i].worktreeId.trim()
-    if (wt) {
-      try {
-        await adapter.removeWorktree(wt)
-      } catch {
-        // Best-effort rollback; keep releasing the remaining targets.
+    seenSessions.add(sid)
+    try {
+      const stopped = await adapter.stopSession(sid)
+      if (!stopped.ok) {
+        errors.push({ stage: 'stop', target: sid, code: stopped.code, message: stopped.message })
       }
+    } catch (err) {
+      const code = 'session_stop_failed'
+      errors.push({ stage: 'stop', target: sid, code, message: errorMessage(err) })
     }
   }
+  for (let i = targets.length - 1; i >= 0; i--) {
+    const wt = targets[i].worktreeId.trim()
+    if (!wt || seenWorktrees.has(wt)) {
+      continue
+    }
+    seenWorktrees.add(wt)
+    try {
+      const removed = await adapter.removeWorktree(wt)
+      if (!removed.ok) {
+        errors.push({ stage: 'remove', target: wt, code: removed.code, message: removed.message })
+      }
+    } catch (err) {
+      const code = 'worktree_remove_failed'
+      errors.push({ stage: 'remove', target: wt, code, message: errorMessage(err) })
+    }
+  }
+  return { ok: errors.length === 0, errors }
 }
 
 export async function provisionTriadCompetitors(
@@ -248,7 +275,7 @@ export function createTriadRuntimeAdapter(
     async stopSession(sessionId: string): Promise<TriadGuardResult> {
       const host = deps.getSessionHost()
       if (!host) {
-        return { ok: true }
+        return runtimeUnavailable()
       }
       try {
         await host.close(sessionId, 'user-close')

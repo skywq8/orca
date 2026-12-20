@@ -12,9 +12,8 @@ import {
 } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
-import { getIntlLocale } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useTriadStudioStore } from '@/store/triad-studio/triad-studio-store'
 import type {
@@ -66,6 +65,7 @@ type TriadRunRowProps = {
 
 function TriadRunRow({ run, selected, onSelect }: TriadRunRowProps): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const rowTone = selected
     ? 'border-triad-beam/50 bg-triad-selected'
     : 'border-transparent hover:bg-triad-hover'
@@ -93,7 +93,7 @@ function TriadRunRow({ run, selected, onSelect }: TriadRunRowProps): React.JSX.E
       </span>
       <span className="mt-1 block truncate text-triad-text-2">{run.prompt}</span>
       <span className="mt-1 block text-2xs text-triad-text-3">
-        {new Date(run.createdAt).toLocaleString(getIntlLocale())}
+        {new Date(run.createdAt).toLocaleString(intlLocale)}
       </span>
     </button>
   )
@@ -179,13 +179,14 @@ export function TriadRunSidebar(props: TriadRunSidebarProps): React.JSX.Element 
         : await startPipeline({ ...base, flowMode })
       if (!result.ok) {
         setLaunchError(`${result.code}: ${result.message}`)
+        setWorking(false)
         return
       }
       setPrompt('')
       onSelectRun(result.value.id)
+      setWorking(false)
     } catch (error) {
       setLaunchError(error instanceof Error ? error.message : String(error))
-    } finally {
       setWorking(false)
     }
   }

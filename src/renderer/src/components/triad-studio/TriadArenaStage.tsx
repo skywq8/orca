@@ -133,9 +133,9 @@ export function TriadArenaStage({ run }: TriadArenaStageProps): React.JSX.Elemen
       if (!result.ok) {
         setError(describeFailure(result.code, result.message))
       }
+      setBusy(false)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
-    } finally {
       setBusy(false)
     }
   }
@@ -163,9 +163,9 @@ export function TriadArenaStage({ run }: TriadArenaStageProps): React.JSX.Elemen
       if (!result.ok) {
         setError(describeFailure(result.code, result.message))
       }
+      setBusy(false)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
-    } finally {
       setBusy(false)
     }
   }
@@ -188,10 +188,10 @@ export function TriadArenaStage({ run }: TriadArenaStageProps): React.JSX.Elemen
         setCleanupError(describeFailure(result.code, result.message))
       }
       setCleanupOpen(false)
+      setCleanupBusy(false)
     } catch (caught) {
       setCleanupError(caught instanceof Error ? caught.message : String(caught))
       setCleanupOpen(false)
-    } finally {
       setCleanupBusy(false)
     }
   }

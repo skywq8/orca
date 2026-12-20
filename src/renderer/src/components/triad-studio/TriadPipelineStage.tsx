@@ -150,9 +150,9 @@ export function TriadPipelineStage({ run, roles }: TriadPipelineStageProps): Rea
       if (!result.ok) {
         setError(describe(result.code, result.message))
       }
+      setBusy(false)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
-    } finally {
       setBusy(false)
     }
   }
@@ -168,9 +168,9 @@ export function TriadPipelineStage({ run, roles }: TriadPipelineStageProps): Rea
       if (!result.ok) {
         setError(describe(result.code, result.message))
       }
+      setBusy(false)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
-    } finally {
       setBusy(false)
     }
   }

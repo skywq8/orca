@@ -105,7 +105,7 @@ export function resolveLaunchPromptDelivery(
         neverResend: true,
         requiresManualAction: true
       }
-    default: {
+    case 'not-delivered': {
       const retryable =
         input.hasIdempotentOperationId && input.attemptCount < TRIAD_MAX_AUTO_RETRY_NOT_DELIVERED
       return {
@@ -151,7 +151,7 @@ export function resolveStructuredTurnDelivery(
         requiresManualAction: false,
         clientMessageId: input.clientMessageId
       }
-    default: {
+    case 'sent': {
       const { submission } = input
       if (submission === undefined) {
         return {
@@ -193,7 +193,7 @@ export function resolveStructuredTurnDelivery(
             clientMessageId: input.clientMessageId,
             ...nonEmptyReason(submission.reason)
           }
-        default: {
+        case 'pending': {
           const timedOut = input.elapsedMs >= resolveSettlementBudget(input.budgetMs)
           return {
             status: timedOut ? 'pending-timeout' : 'queued',

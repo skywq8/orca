@@ -67,15 +67,26 @@ export function createTriadOrchestrationFacade(options: {
   let diagnostics: TriadConfigDiagnostics = { loadFailed: false, warnings: [] }
   const runs = new Map<string, TriadRunRecord>()
   let activeRunId: string | null = null
+  let loadingPromise: Promise<void> | null = null
+  const activeCleanups = new Set<string>()
 
   const load = async (): Promise<void> => {
     if (loaded && !diagnostics.loadFailed) {
       return
     }
-    const loadedConfig = await configStore.load()
-    config = loadedConfig.config
-    diagnostics = { loadFailed: !loadedConfig.ok, warnings: [...loadedConfig.warnings] }
-    loaded = true
+    if (!loadingPromise) {
+      loadingPromise = (async () => {
+        try {
+          const loadedConfig = await configStore.load()
+          config = loadedConfig.config
+          diagnostics = { loadFailed: !loadedConfig.ok, warnings: [...loadedConfig.warnings] }
+          loaded = true
+        } finally {
+          loadingPromise = null
+        }
+      })()
+    }
+    await loadingPromise
   }
   const upsert = (run: TriadRunRecord): TriadGuardResult<TriadRunRecord> => {
     runs.set(run.id, run)
@@ -115,14 +126,14 @@ export function createTriadOrchestrationFacade(options: {
       }
       try {
         config = await configStore.save(parsed.config)
-        diagnostics = { loadFailed: false, warnings: [] }
+        diagnostics = { loadFailed: false, warnings: [...parsed.warnings] }
         seq += 1
         emitEvent({
           kind: 'config-updated',
           seq,
           timestamp: now(),
           config,
-          configDiagnostics: { loadFailed: false, warnings: [] }
+          configDiagnostics: { loadFailed: false, warnings: [...parsed.warnings] }
         })
         return { ok: true, value: config }
       } catch (err) {
@@ -186,8 +197,14 @@ export function createTriadOrchestrationFacade(options: {
         now: now()
       })
       if (!next.ok) {
-        await rollbackTriadProvisionedCompetitors(adapter, prov.value.targets)
-        return next
+        const report = await rollbackTriadProvisionedCompetitors(adapter, prov.value.targets)
+        if (report.ok) {
+          return next
+        }
+        const details = report.errors
+          .map((error) => `${error.stage} ${error.target}: ${error.code} (${error.message})`)
+          .join('; ')
+        return { ...next, message: `${next.message} Rollback failures: ${details}` }
       }
       return upsert(next.run)
     },
@@ -210,41 +227,53 @@ export function createTriadOrchestrationFacade(options: {
     async cleanupArenaWorktrees(
       input: TriadCleanupArenaWorktreesInput
     ): Promise<TriadCleanupArenaWorktreesResult> {
-      await load()
-      const run = runs.get(input.runId)
-      if (!run) {
-        return fail('run_not_found', `Run ${input.runId} not found.`)
-      }
-      const check = validateTriadCleanupWorktreeInput(input, run)
-      if (!check.ok) {
-        return check
-      }
-      const removedIds: string[] = []
-      const clearCleanupEligible = (): void => {
-        if (!run.competitors || removedIds.length === 0) {
-          return
-        }
-        const removedSet = new Set(removedIds)
-        const competitors = run.competitors.map((c) =>
-          removedSet.has(c.worktreeId.trim()) ? { ...c, cleanupEligible: false } : c
+      const runId = input.runId.trim()
+      if (activeCleanups.has(runId)) {
+        return fail(
+          'cleanup_already_running',
+          `Worktree cleanup is already running for run ${runId}.`
         )
-        upsert({ ...run, competitors, updatedAt: now() })
       }
-      for (const worktreeId of check.value.worktreeIds) {
-        let res: TriadGuardResult
-        try {
-          res = await adapter.removeWorktree(worktreeId)
-        } catch (err) {
-          res = fail('worktree_remove_failed', errorMessage(err))
+      activeCleanups.add(runId)
+      try {
+        await load()
+        const run = runs.get(runId)
+        if (!run) {
+          return fail('run_not_found', `Run ${runId} not found.`)
         }
-        if (!res.ok) {
-          clearCleanupEligible()
-          return { ...res, removedWorktreeIds: [...removedIds] }
+        const check = validateTriadCleanupWorktreeInput({ ...input, runId }, run)
+        if (!check.ok) {
+          return check
         }
-        removedIds.push(worktreeId)
+        const removedIds: string[] = []
+        const clearCleanupEligible = (): void => {
+          if (!run.competitors || removedIds.length === 0) {
+            return
+          }
+          const removedSet = new Set(removedIds)
+          const competitors = run.competitors.map((c) =>
+            removedSet.has(c.worktreeId.trim()) ? { ...c, cleanupEligible: false } : c
+          )
+          upsert({ ...run, competitors, updatedAt: now() })
+        }
+        for (const worktreeId of check.value.worktreeIds) {
+          let res: TriadGuardResult
+          try {
+            res = await adapter.removeWorktree(worktreeId)
+          } catch (err) {
+            res = fail('worktree_remove_failed', errorMessage(err))
+          }
+          if (!res.ok) {
+            clearCleanupEligible()
+            return { ...res, removedWorktreeIds: [...removedIds] }
+          }
+          removedIds.push(worktreeId)
+        }
+        clearCleanupEligible()
+        return { ok: true, removedWorktreeIds: removedIds }
+      } finally {
+        activeCleanups.delete(runId)
       }
-      clearCleanupEligible()
-      return { ok: true, removedWorktreeIds: removedIds }
     },
     async cancelRun(runId: string): Promise<TriadGuardResult<TriadRunRecord>> {
       return withRun(getRun, runId, async (run) => {

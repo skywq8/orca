@@ -155,13 +155,14 @@ export function TriadConfigDrawer({ detectedAgents }: TriadConfigDrawerProps): R
       const result = await saveConfig(confirm ? { ...draft, confirmedByUser: true } : draft)
       if (!result.ok) {
         setFeedback({ text: `${result.code}: ${result.message}`, kind: 'error' })
+        setSaving(false)
         return
       }
       setFeedback({ text: t('triad.config.saved', 'Configuration saved.'), kind: 'info' })
       void refreshSnapshot()
+      setSaving(false)
     } catch (error) {
       setFeedback({ text: error instanceof Error ? error.message : String(error), kind: 'error' })
-    } finally {
       setSaving(false)
     }
   }

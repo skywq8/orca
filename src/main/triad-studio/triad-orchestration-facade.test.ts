@@ -12,6 +12,7 @@ import { registerTriadIpcHandlers } from './triad-ipc-handlers'
 import { createTriadOrchestrationFacade } from './triad-orchestration-facade'
 import {
   createTriadRuntimeAdapter,
+  rollbackTriadProvisionedCompetitors,
   type TriadOrchestrationAdapter,
   type TriadRuntimeSurface
 } from './triad-runtime-adapter'
@@ -500,7 +501,7 @@ describe('createTriadOrchestrationFacade', () => {
       competitors: [{ agent: 'antigravity' }, { agent: 'claude' }]
     })
     expect(failed).toEqual(expect.objectContaining({ ok: false, code: 'duplicate_worktree_slot' }))
-    expect(timeline).toEqual(['stop:sess-2', 'remove:wt-1', 'stop:sess-1', 'remove:wt-1'])
+    expect(timeline).toEqual(['stop:sess-2', 'stop:sess-1', 'remove:wt-1'])
     expect((await facade.getSnapshot()).runs).toEqual([])
   })
 
@@ -537,6 +538,117 @@ describe('createTriadOrchestrationFacade', () => {
     expect(updated.configDiagnostics).toEqual({ loadFailed: false, warnings: [] })
     const after = await facade.getSnapshot()
     expect(after.configDiagnostics).toEqual({ loadFailed: false, warnings: [] })
+  })
+
+  it('shares one in-flight config load across concurrent snapshots', async () => {
+    const dir = await makeTempDir()
+    const store = createTriadConfigStore(join(dir, 'config.json'))
+    let loads = 0
+    let release: (() => void) | undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const facade = createTriadOrchestrationFacade({
+      configStore: {
+        load: async () => {
+          loads += 1
+          await gate
+          return store.load()
+        },
+        save: store.save
+      },
+      adapter: makeFakeAdapter().adapter,
+      emitEvent: () => {}
+    })
+    const first = facade.getSnapshot()
+    const second = facade.getSnapshot()
+    expect(loads).toBe(1)
+    release?.()
+    const [a, b] = await Promise.all([first, second])
+    expect(loads).toBe(1)
+    expect(a.config.version).toBe(1)
+    expect(b.configDiagnostics).toEqual({ loadFailed: false, warnings: [] })
+  })
+
+  it('rejects an overlapping cleanup for the same run and releases the lock', async () => {
+    const dir = await makeTempDir()
+    let release: (() => void) | undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const { adapter } = makeFakeAdapter({
+      removeWorktree: async () => {
+        await gate
+        return { ok: true }
+      }
+    })
+    const facade = createTriadOrchestrationFacade({
+      configStore: createTriadConfigStore(join(dir, 'config.json')),
+      adapter,
+      emitEvent: () => {}
+    })
+    const started = await facade.startArena({
+      projectId: 'p1',
+      workspaceKind: 'git',
+      prompt: 'race',
+      competitors: [{ agent: 'antigravity' }, { agent: 'claude' }]
+    })
+    if (!started.ok || !started.value.competitors) {
+      throw new Error('expected arena run')
+    }
+    const [winner, loser] = started.value.competitors
+    const runId = started.value.id
+    await facade.selectArenaWinner({ runId, competitorId: winner.id })
+    const input = {
+      runId,
+      worktreeIds: [loser.worktreeId],
+      confirmedBySecurityDialog: true
+    }
+    const first = facade.cleanupArenaWorktrees(input)
+    const overlapping = await facade.cleanupArenaWorktrees(input)
+    expect(overlapping).toEqual({
+      ok: false,
+      code: 'cleanup_already_running',
+      message: `Worktree cleanup is already running for run ${runId}.`
+    })
+    release?.()
+    expect(await first).toEqual({ ok: true, removedWorktreeIds: [loser.worktreeId] })
+    const after = (await facade.getSnapshot()).runs.find((r) => r.id === runId)
+    expect(after?.competitors?.map((c) => c.cleanupEligible)).toEqual([false, false])
+  })
+
+  it('recovers after a damaged config file is deleted and keeps save warnings', async () => {
+    const dir = await makeTempDir()
+    const configPath = join(dir, 'config.json')
+    await writeFile(configPath, '{ not valid triad json', 'utf8')
+    const events: TriadEventFrame[] = []
+    const facade = createTriadOrchestrationFacade({
+      configStore: createTriadConfigStore(configPath),
+      adapter: makeFakeAdapter().adapter,
+      emitEvent: (frame) => events.push(frame)
+    })
+    expect((await facade.getSnapshot()).configDiagnostics.loadFailed).toBe(true)
+    await rm(configPath)
+    const recovered = await facade.getSnapshot()
+    expect(recovered.configDiagnostics).toEqual({ loadFailed: false, warnings: [] })
+    const overLimit = { ...makeConfigWithRoles(['claude', 'codex', 'dsh']), arenaMaxConcurrency: 7 }
+    const saved = await facade.saveConfig(overLimit)
+    if (!saved.ok) {
+      throw new Error('expected save success')
+    }
+    expect(saved.value.arenaMaxConcurrency).toBe(3)
+    expect((await facade.getSnapshot()).configDiagnostics).toEqual({
+      loadFailed: false,
+      warnings: ['arenaMaxConcurrency 7 clamped to maximum 3']
+    })
+    const updated = events.at(-1)
+    if (updated?.kind !== 'config-updated') {
+      throw new Error('expected config-updated event')
+    }
+    expect(updated.configDiagnostics).toEqual({
+      loadFailed: false,
+      warnings: ['arenaMaxConcurrency 7 clamped to maximum 3']
+    })
   })
 })
 
@@ -614,6 +726,61 @@ describe('createTriadRuntimeAdapter', () => {
       })
     ).toEqual({ ok: false, code: 'worktree_provision_failed', message: 'worktree explode' })
     expect(calls).toEqual([])
+  })
+
+  it('fails closed when the structured session host is unavailable', async () => {
+    const adapter = createTriadRuntimeAdapter({
+      getRuntime: () => makeRecordingRuntime([]),
+      getSessionHost: () => null,
+      listInstalledAgents: async () => []
+    })
+    expect(await adapter.stopSession('s-1')).toEqual({
+      ok: false,
+      code: 'runtime_unavailable',
+      message: 'Orca runtime is not ready.'
+    })
+  })
+})
+
+describe('rollbackTriadProvisionedCompetitors', () => {
+  it('returns structured errors in stop-then-deduplicated-remove order when rollback fails', async () => {
+    const timeline: string[] = []
+    const { adapter } = makeFakeAdapter({
+      stopSession: async (sessionId) => {
+        timeline.push(`stop:${sessionId}`)
+        if (sessionId === 'sess-2') {
+          return { ok: false, code: 'session_stop_failed', message: 'stop denied' }
+        }
+        throw new Error('stop boom')
+      },
+      removeWorktree: async (worktreeId) => {
+        timeline.push(`remove:${worktreeId}`)
+        if (worktreeId === 'wt-1') {
+          return { ok: false, code: 'worktree_remove_failed', message: 'remove denied' }
+        }
+        throw new Error('remove boom')
+      }
+    })
+    const report = await rollbackTriadProvisionedCompetitors(adapter, [
+      { worktreeId: 'wt-1', sessionId: 'sess-1' },
+      { worktreeId: 'wt-2', sessionId: 'sess-2' },
+      { worktreeId: 'wt-1', sessionId: 'sess-2' }
+    ])
+    expect(report).toEqual({
+      ok: false,
+      errors: [
+        { stage: 'stop', target: 'sess-2', code: 'session_stop_failed', message: 'stop denied' },
+        { stage: 'stop', target: 'sess-1', code: 'session_stop_failed', message: 'stop boom' },
+        {
+          stage: 'remove',
+          target: 'wt-1',
+          code: 'worktree_remove_failed',
+          message: 'remove denied'
+        },
+        { stage: 'remove', target: 'wt-2', code: 'worktree_remove_failed', message: 'remove boom' }
+      ]
+    })
+    expect(timeline).toEqual(['stop:sess-2', 'stop:sess-1', 'remove:wt-1', 'remove:wt-2'])
   })
 })
 
