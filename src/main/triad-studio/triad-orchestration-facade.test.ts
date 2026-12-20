@@ -176,7 +176,7 @@ describe('createTriadOrchestrationFacade', () => {
         step += 1
         active += 1
         peak = Math.max(peak, active)
-        await new Promise((resolve) => setTimeout(resolve, 10))
+        await Promise.resolve()
         active -= 1
         if (step === 2) {
           throw new Error('boom')

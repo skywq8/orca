@@ -1,0 +1,122 @@
+:root {
+  --triad-bg: #ffffff;
+  --triad-surface: #fafafa;
+  --triad-raised: #ffffff;
+  --triad-elevated: #f1f1f1;
+  --triad-border: rgb(32 32 32 / 9%);
+  --triad-border-strong: rgb(0 0 0 / 15%);
+  --triad-control-edge: rgb(32 32 32 / 26%);
+  --triad-focus: #626262;
+  --triad-text-1: #18191c;
+  --triad-text-2: #46484d;
+  --triad-text-3: #53565e;
+  /* oxfmt-ignore */
+  --triad-beam: #2563EB;
+  --triad-ember: #d97757;
+  --triad-signal: #10b981;
+  --triad-danger: color-mix(in srgb, var(--triad-ember), var(--triad-text-1) 36%);
+  --triad-panel: rgb(244 245 247 / 62%);
+  --triad-panel-raised: rgb(255 255 255 / 60%);
+  --triad-panel-field: rgb(255 255 255 / 54%);
+  --triad-panel-edge: rgb(24 24 24 / 8%);
+  --triad-panel-frost: blur(14px);
+  --triad-hover: rgb(32 32 32 / 3.5%);
+  --triad-selected: rgb(32 32 32 / 6%);
+  --triad-quota-track: #e3e3e3;
+  --triad-wave-opacity: 0.72;
+  --triad-wave-filter: none;
+}
+
+.dark {
+  --triad-bg: #101113;
+  --triad-surface: #18191b;
+  --triad-raised: #202123;
+  --triad-elevated: #262729;
+  --triad-border: rgb(255 255 255 / 6%);
+  --triad-border-strong: rgb(255 255 255 / 15%);
+  --triad-control-edge: rgb(255 255 255 / 12%);
+  --triad-focus: #a3a3a3;
+  --triad-text-1: #dbdcde;
+  --triad-text-2: #b4b5b8;
+  --triad-text-3: #a7a9af;
+  --triad-beam: #3b82f6;
+  --triad-ember: #d97757;
+  --triad-signal: #10b981;
+  --triad-danger: color-mix(in srgb, var(--triad-ember), var(--triad-text-1) 24%);
+  --triad-panel: rgb(30 31 34 / 60%);
+  --triad-panel-raised: rgb(43 44 47 / 58%);
+  --triad-panel-field: rgb(255 255 255 / 5%);
+  --triad-panel-edge: rgb(255 255 255 / 8%);
+  --triad-panel-frost: blur(14px);
+  --triad-hover: rgb(255 255 255 / 4%);
+  --triad-selected: rgb(255 255 255 / 6%);
+  --triad-quota-track: #373737;
+  --triad-wave-opacity: 0.6;
+  --triad-wave-filter: invert(1);
+}
+
+@theme inline {
+  --color-triad-bg: var(--triad-bg);
+  --color-triad-surface: var(--triad-surface);
+  --color-triad-raised: var(--triad-raised);
+  --color-triad-elevated: var(--triad-elevated);
+  --color-triad-border: var(--triad-border);
+  --color-triad-border-strong: var(--triad-border-strong);
+  --color-triad-control-edge: var(--triad-control-edge);
+  --color-triad-focus: var(--triad-focus);
+  --color-triad-text-1: var(--triad-text-1);
+  --color-triad-text-2: var(--triad-text-2);
+  --color-triad-text-3: var(--triad-text-3);
+  --color-triad-beam: var(--triad-beam);
+  --color-triad-ember: var(--triad-ember);
+  --color-triad-signal: var(--triad-signal);
+  --color-triad-danger: var(--triad-danger);
+  --color-triad-panel: var(--triad-panel);
+  --color-triad-panel-raised: var(--triad-panel-raised);
+  --color-triad-panel-field: var(--triad-panel-field);
+  --color-triad-panel-edge: var(--triad-panel-edge);
+  --color-triad-hover: var(--triad-hover);
+  --color-triad-selected: var(--triad-selected);
+  --color-triad-quota-track: var(--triad-quota-track);
+}
+
+.triad-panel-frost {
+  -webkit-backdrop-filter: var(--triad-panel-frost);
+  backdrop-filter: var(--triad-panel-frost);
+}
+
+.triad-wallpaper {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.triad-dot-wave {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: var(--triad-wave-opacity);
+  filter: var(--triad-wave-filter);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .triad-panel-frost {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--triad-surface);
+  }
+}
+
+@media (forced-colors: active) {
+  .triad-panel-frost {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: Canvas;
+  }
+
+  .triad-dot-wave {
+    display: none;
+  }
+}

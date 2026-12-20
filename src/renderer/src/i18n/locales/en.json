@@ -35860,24 +35860,140 @@
       "enterTooltip": "Enter Triad Mode ({{shortcut}})"
     },
     "shell": {
-      "unassigned": "Unassigned",
-      "title": "Triad Studio",
       "loading": "Loading Triad Studio state...",
       "desktopOnlyTitle": "Desktop Only",
       "desktopOnlyBody": "Triad Mode requires the Orca desktop app to orchestrate local worktrees and agent sessions.",
       "errorTitle": "Failed to load Triad Studio",
       "retry": "Retry",
-      "readyTitle": "Triad Mode Ready",
-      "seq": "seq {{value0}}",
       "configDiagnosticsTitle": "Triad config needs attention",
-      "configLoadFailed": "The saved Triad config could not be loaded; saving is disabled until the file is fixed.",
-      "roleCoordinator": "Coordinator",
-      "roleExecutor": "Executor",
-      "roleAdvisor": "Advisor",
-      "summary": "Active runs: {{count}}. Full Triad Studio views and CDP checks ship in Plan 1C."
+      "configLoadFailed": "The saved Triad config could not be loaded; saving is disabled until the file is fixed."
     },
     "web": {
       "desktopOnly": "Triad Mode requires the Orca desktop app."
+    },
+    "status": {
+      "pending": "Pending",
+      "running": "Running",
+      "awaitingGate": "Awaiting approval",
+      "completed": "Completed",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "arena": {
+      "slot": "Slot {{slot}}",
+      "winner": "Winner",
+      "cleanupEligible": "Cleanup ready",
+      "agent": "Agent",
+      "branch": "Branch",
+      "worktree": "Worktree",
+      "status": "Status",
+      "openInOrca": "Open in Orca",
+      "pickWinner": "Pick winner",
+      "emptyTitle": "No arena run selected",
+      "emptyBody": "Pick an arena run or start one from the left panel to compare competing worktrees.",
+      "cleanupLosers": "Clean up losing worktrees",
+      "removedTitle": "Removed worktrees"
+    },
+    "run": {
+      "modeArena": "Arena",
+      "cancel": "Cancel run",
+      "modePipeline": "Pipeline"
+    },
+    "cleanup": {
+      "title": "Delete losing worktrees?",
+      "description": "This permanently deletes the selected losing worktrees from disk. This cannot be undone.",
+      "runId": "Run: {{runId}}",
+      "confirmCheckbox": "I understand these worktrees will be permanently deleted.",
+      "cancel": "Cancel",
+      "confirm": "Delete worktrees"
+    },
+    "role": {
+      "coordinator": "Coordinator",
+      "executor": "Executor",
+      "advisor": "Advisor"
+    },
+    "config": {
+      "agentPick": "Pick agent",
+      "model": "Model",
+      "effort": "Reasoning effort",
+      "recommended": "Recommended roles filled in. Review and save.",
+      "saved": "Configuration saved.",
+      "loading": "Loading configuration...",
+      "title": "Configuration",
+      "dirty": "Unsaved",
+      "reloadDisk": "Reload from disk",
+      "firstRun": "Review the role assignments, then save and confirm to turn on Triad Mode.",
+      "flowMode": "Flow mode",
+      "concurrency": "Arena max concurrency",
+      "advisorPrompt": "Advisor prompt template",
+      "dotWave": "Dot wave background",
+      "applyRecommended": "Use recommended roles",
+      "resetDefaults": "Reset to defaults",
+      "save": "Save configuration",
+      "saveAndConfirm": "Save and confirm"
+    },
+    "flow": {
+      "semiAuto": "Semi auto",
+      "fullAuto": "Full auto"
+    },
+    "phase2": {
+      "title": "Phase 2 preview",
+      "body": "@mention multi-agent discussion flows and custom DAG node orchestration arrive in Phase 2, wired to real message and session contracts.",
+      "honesty": "No placeholder inputs or simulated conversation data are shown here."
+    },
+    "pipeline": {
+      "approve": "Approve gate",
+      "emptyTitle": "No pipeline run selected",
+      "emptyBody": "Pick a run or start a pipeline from the left panel to see its coordinator, executor, and advisor stages.",
+      "rolesHeading": "Configured roles",
+      "emptyGuide": "Start a pipeline to create coordinator, executor and advisor stages.",
+      "notPipeline": "This run is an arena run; open the Arena view to inspect it."
+    },
+    "quota": {
+      "label": "Provider quota",
+      "itemAria": "{{provider}} quota: {{detail}}",
+      "refresh": "Refresh quota"
+    },
+    "folderBlocked": "Arena requires a Git repository.",
+    "launcher": {
+      "arena": "Start arena",
+      "pipeline": "Start pipeline",
+      "title": "Launch",
+      "prompt": "Task prompt",
+      "promptHint": "Describe the task to run...",
+      "flow": "Flow mode"
+    },
+    "runs": {
+      "title": "Runs",
+      "empty": "No runs yet. Start a pipeline or an arena from below."
+    },
+    "tab": {
+      "pipeline": "Pipeline",
+      "arena": "Arena"
+    },
+    "slot": {
+      "label": "Slot {{slot}}",
+      "remove": "Remove slot",
+      "agent": "Competitor agent",
+      "custom": "Custom...",
+      "customId": "Agent id",
+      "add": "Add competitor slot"
+    },
+    "sheet": {
+      "runsTitle": "Runs",
+      "runsDescription": "Run history and launcher",
+      "configTitle": "Configuration",
+      "configDescription": "Triad roles, flow, and appearance"
+    },
+    "topbar": {
+      "openRuns": "Open Triad runs",
+      "title": "Triad Studio",
+      "projectAria": "Triad project",
+      "selectProject": "Select project",
+      "kindFolder": "Folder",
+      "kindGit": "Git",
+      "folderShort": "Folder",
+      "toggleConfig": "Toggle Triad configuration"
     }
   }
 }

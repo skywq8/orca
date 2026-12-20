@@ -1,18 +1,50 @@
-import { useEffect } from 'react'
-import { hasCustomTitleBar } from '@/app-shell/chrome/app-window-chrome'
+import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle
+} from '@/components/ui/sheet'
+import { useMediaQuery } from '@/hooks/use-media-query'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTriadStudioStore } from '@/store/triad-studio/triad-studio-store'
-import { TriadModeSwitch } from './TriadModeSwitch'
+import { TriadArenaStage } from './TriadArenaStage'
+import { TriadConfigDrawer } from './TriadConfigDrawer'
+import { TriadDotWave } from './TriadDotWave'
+import { TriadPipelineStage } from './TriadPipelineStage'
+import { TriadRunSidebar } from './TriadRunSidebar'
+import { TriadTopbar } from './TriadTopbar'
+import {
+  buildTriadProjectOptions,
+  normalizeDetectedAgents,
+  resolveSelectedTriadProject
+} from './triad-studio-selectors'
+
+const WIDE_QUERY = '(min-width: 80rem)'
+const SHEET_CLASS = 'w-[340px] max-w-[92vw]'
 
 export default function TriadStudioShell(): React.JSX.Element {
   const t = useTranslate()
-  const capabilities = useTriadStudioStore((s) => s.capabilities)
+  const repos = useAppStoreKey('repos')
+  const folderWorkspaces = useAppStoreKey('folderWorkspaces')
+  const activeRepoId = useAppStoreKey('activeRepoId')
+  const detectedAgentIds = useAppStoreKey('detectedAgentIds')
   const snapshot = useTriadStudioStore((s) => s.snapshot)
+  const capabilities = useTriadStudioStore((s) => s.capabilities)
   const loading = useTriadStudioStore((s) => s.loading)
   const error = useTriadStudioStore((s) => s.error)
   const refreshSnapshot = useTriadStudioStore((s) => s.refreshSnapshot)
   const ensureSubscribed = useTriadStudioStore((s) => s.ensureSubscribed)
+  const isWide = useMediaQuery(WIDE_QUERY)
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
+  const [configOpen, setConfigOpen] = useState(true)
+  const [runsSheetOpen, setRunsSheetOpen] = useState(false)
+  const [configSheetOpen, setConfigSheetOpen] = useState(false)
 
   useEffect(() => {
     const unsubscribe = ensureSubscribed()
@@ -20,133 +52,174 @@ export default function TriadStudioShell(): React.JSX.Element {
     return unsubscribe
   }, [ensureSubscribed, refreshSnapshot])
 
-  const roles = snapshot?.config.roles
+  const projects = useMemo(
+    () => buildTriadProjectOptions(repos, folderWorkspaces),
+    [repos, folderWorkspaces]
+  )
+  const selectedProject = resolveSelectedTriadProject(projects, selectedProjectId, activeRepoId)
+  const detectedAgents = useMemo(
+    () => normalizeDetectedAgents(detectedAgentIds),
+    [detectedAgentIds]
+  )
+  const roles = snapshot?.config.roles ?? null
   const diagnostics = snapshot?.configDiagnostics
-  const activeRunCount = snapshot?.runs.length ?? 0
-  const unassigned = t('triad.shell.unassigned', 'Unassigned')
+  const runs = snapshot?.runs ?? []
+  const selectedRun =
+    runs.find((run) => run.id === selectedRunId) ??
+    runs.find((run) => run.id === snapshot?.activeRunId) ??
+    [...runs].sort((a, b) => b.createdAt - a.createdAt)[0] ??
+    null
+  const ready = !loading && capabilities?.supported !== false && !error
+
+  const handleSelectRun = (runId: string): void => {
+    setSelectedRunId(runId)
+    setRunsSheetOpen(false)
+  }
+  const handleToggleConfig = (): void => {
+    if (isWide) {
+      setConfigOpen((open) => !open)
+    } else {
+      setConfigSheetOpen(true)
+    }
+  }
+
+  const runSidebar = (
+    <TriadRunSidebar
+      selectedProject={selectedProject}
+      detectedAgents={detectedAgents}
+      selectedRunId={selectedRun?.id ?? null}
+      onSelectRun={handleSelectRun}
+    />
+  )
 
   return (
     <div
       data-triad-studio-shell=""
-      className="absolute inset-0 z-20 flex flex-col overflow-hidden bg-app-canvas text-foreground"
+      className="absolute inset-0 z-20 flex overflow-hidden bg-triad-bg text-triad-text-1"
     >
-      <header className="right-sidebar-header-drag flex h-(--app-header-height) min-h-(--app-header-height) shrink-0 items-center justify-between border-b border-border px-3">
-        <div className="flex min-w-0 items-center gap-2 pl-[var(--mac-traffic-lights-width,0px)]">
-          <div className="window-controls-leading-spacer" />
-          <span className="truncate text-xs font-semibold tracking-wide text-foreground">
-            {t('triad.shell.title', 'Triad Studio')}
-          </span>
-        </div>
-        <div className="right-sidebar-header-no-drag flex shrink-0 items-center gap-2">
-          <TriadModeSwitch />
-          {hasCustomTitleBar ? <div className="window-controls-titlebar-spacer" /> : null}
-        </div>
-      </header>
-
-      <main className="flex flex-1 min-h-0 items-center justify-center p-6">
-        {loading ? (
-          <div className="rounded-lg border border-border bg-card px-6 py-5 text-sm text-muted-foreground">
-            {t('triad.shell.loading', 'Loading Triad Studio state...')}
-          </div>
-        ) : capabilities?.supported === false ? (
-          <div className="max-w-md rounded-lg border border-border bg-card p-6">
-            <h2 className="text-sm font-semibold text-foreground">
-              {t('triad.shell.desktopOnlyTitle', 'Desktop Only')}
-            </h2>
-            <p className="mt-2 text-xs text-muted-foreground">
-              {t(
-                'triad.shell.desktopOnlyBody',
-                'Triad Mode requires the Orca desktop app to orchestrate local worktrees and agent sessions.'
-              )}
-            </p>
-          </div>
-        ) : error ? (
-          <div className="max-w-md rounded-lg border border-border bg-card p-6">
-            <h2 className="text-sm font-semibold text-foreground">
-              {t('triad.shell.errorTitle', 'Failed to load Triad Studio')}
-            </h2>
-            <p className="mt-2 text-xs text-muted-foreground">{error}</p>
-            <Button
-              size="sm"
-              variant="outline"
-              className="mt-4"
-              onClick={() => void refreshSnapshot()}
-            >
-              {t('triad.shell.retry', 'Retry')}
-            </Button>
-          </div>
-        ) : (
-          <div className="w-full max-w-xl rounded-lg border border-border bg-card p-6">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-foreground">
-                {t('triad.shell.readyTitle', 'Triad Mode Ready')}
-              </h2>
-              <span className="text-xs text-muted-foreground">
-                {t('triad.shell.seq', 'seq {{value0}}', { value0: snapshot?.seq ?? 0 })}
-              </span>
-            </div>
-            {diagnostics && (diagnostics.loadFailed || diagnostics.warnings.length > 0) ? (
-              <div
-                role="alert"
-                data-triad-config-diagnostics=""
-                className="mt-4 rounded-md border border-border bg-muted p-3 text-xs text-muted-foreground"
-              >
-                <div className="font-medium text-foreground">
-                  {t('triad.shell.configDiagnosticsTitle', 'Triad config needs attention')}
-                </div>
-                {diagnostics.loadFailed ? (
-                  <p className="mt-1">
+      {snapshot?.config.dotWaveEnabled !== false ? <TriadDotWave /> : null}
+      <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col">
+        <TriadTopbar
+          projects={projects}
+          selectedProject={selectedProject}
+          onSelectProject={setSelectedProjectId}
+          configOpen={isWide ? configOpen : configSheetOpen}
+          onToggleConfig={handleToggleConfig}
+          onOpenRunSidebar={() => setRunsSheetOpen(true)}
+        />
+        <div className="flex min-h-0 flex-1">
+          {ready && isWide ? (
+            <div className="flex w-[280px] shrink-0 flex-col">{runSidebar}</div>
+          ) : null}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {loading ? (
+              <div className="flex flex-1 items-center justify-center p-6">
+                <p className="rounded-lg border border-triad-border bg-triad-raised px-6 py-5 text-sm text-triad-text-2">
+                  {t('triad.shell.loading', 'Loading Triad Studio state...')}
+                </p>
+              </div>
+            ) : capabilities?.supported === false ? (
+              <div className="flex flex-1 items-center justify-center p-6">
+                <div className="max-w-md rounded-lg border border-triad-border bg-triad-raised p-6">
+                  <h2 className="text-sm font-semibold text-triad-text-1">
+                    {t('triad.shell.desktopOnlyTitle', 'Desktop Only')}
+                  </h2>
+                  <p className="mt-2 text-xs text-triad-text-2">
                     {t(
-                      'triad.shell.configLoadFailed',
-                      'The saved Triad config could not be loaded; saving is disabled until the file is fixed.'
+                      'triad.shell.desktopOnlyBody',
+                      'Triad Mode requires the Orca desktop app to orchestrate local worktrees and agent sessions.'
                     )}
                   </p>
-                ) : null}
-                {diagnostics.warnings.length > 0 ? (
-                  <ul className="mt-1 list-disc space-y-1 pl-4">
-                    {diagnostics.warnings.map((warning, index) => (
-                      <li key={`${index}:${warning}`}>{warning}</li>
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
-            ) : null}
-            <div className="mt-4 grid grid-cols-3 gap-3 text-xs">
-              <div className="rounded-md border border-border bg-background p-3">
-                <div className="text-muted-foreground">
-                  {t('triad.shell.roleCoordinator', 'Coordinator')}
-                </div>
-                <div className="mt-1 font-medium text-foreground">
-                  {roles?.coordinator.enabled ? roles.coordinator.agent : unassigned}
                 </div>
               </div>
-              <div className="rounded-md border border-border bg-background p-3">
-                <div className="text-muted-foreground">
-                  {t('triad.shell.roleExecutor', 'Executor')}
-                </div>
-                <div className="mt-1 font-medium text-foreground">
-                  {roles?.executor.enabled ? roles.executor.agent : unassigned}
+            ) : error ? (
+              <div className="flex flex-1 items-center justify-center p-6">
+                <div className="max-w-md rounded-lg border border-triad-border bg-triad-raised p-6">
+                  <h2 className="text-sm font-semibold text-triad-text-1">
+                    {t('triad.shell.errorTitle', 'Failed to load Triad Studio')}
+                  </h2>
+                  <p className="mt-2 text-xs break-words text-triad-text-2">{error}</p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="mt-4"
+                    onClick={() => void refreshSnapshot()}
+                  >
+                    {t('triad.shell.retry', 'Retry')}
+                  </Button>
                 </div>
               </div>
-              <div className="rounded-md border border-border bg-background p-3">
-                <div className="text-muted-foreground">
-                  {t('triad.shell.roleAdvisor', 'Advisor')}
-                </div>
-                <div className="mt-1 font-medium text-foreground">
-                  {roles?.advisor.enabled ? roles.advisor.agent : unassigned}
-                </div>
-              </div>
-            </div>
-            <p className="mt-4 text-xs text-muted-foreground">
-              {t(
-                'triad.shell.summary',
-                'Active runs: {{count}}. Full Triad Studio views and CDP checks ship in Plan 1C.',
-                { count: activeRunCount }
-              )}
-            </p>
+            ) : (
+              <ScrollArea className="min-h-0 flex-1">
+                <main className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4">
+                  {diagnostics && (diagnostics.loadFailed || diagnostics.warnings.length > 0) ? (
+                    <div
+                      role="alert"
+                      data-triad-config-diagnostics=""
+                      className="rounded-md border border-triad-ember/60 triad-panel-frost bg-triad-surface/95 p-3 text-xs text-triad-text-2"
+                    >
+                      <div className="font-medium text-triad-text-1">
+                        {t('triad.shell.configDiagnosticsTitle', 'Triad config needs attention')}
+                      </div>
+                      {diagnostics.loadFailed ? (
+                        <p className="mt-1">
+                          {t(
+                            'triad.shell.configLoadFailed',
+                            'The saved Triad config could not be loaded; saving is disabled until the file is fixed.'
+                          )}
+                        </p>
+                      ) : null}
+                      {diagnostics.warnings.length > 0 ? (
+                        <ul className="mt-1 list-disc space-y-1 pl-4">
+                          {diagnostics.warnings.map((warning, index) => (
+                            <li key={`${index}:${warning}`}>{warning}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {selectedRun?.mode === 'arena' ? (
+                    <TriadArenaStage run={selectedRun} />
+                  ) : (
+                    <TriadPipelineStage run={selectedRun} roles={roles} />
+                  )}
+                </main>
+              </ScrollArea>
+            )}
           </div>
-        )}
-      </main>
+          {ready && isWide && configOpen ? (
+            <div className="flex w-[320px] shrink-0 flex-col">
+              <TriadConfigDrawer detectedAgents={detectedAgents} />
+            </div>
+          ) : null}
+        </div>
+      </div>
+      {!isWide ? (
+        <>
+          <Sheet open={runsSheetOpen} onOpenChange={setRunsSheetOpen}>
+            <SheetContent side="left" className={SHEET_CLASS}>
+              <SheetHeader className="sr-only">
+                <SheetTitle>{t('triad.sheet.runsTitle', 'Runs')}</SheetTitle>
+                <SheetDescription>
+                  {t('triad.sheet.runsDescription', 'Run history and launcher')}
+                </SheetDescription>
+              </SheetHeader>
+              {runSidebar}
+            </SheetContent>
+          </Sheet>
+          <Sheet open={configSheetOpen} onOpenChange={setConfigSheetOpen}>
+            <SheetContent side="right" className={SHEET_CLASS}>
+              <SheetHeader className="sr-only">
+                <SheetTitle>{t('triad.sheet.configTitle', 'Configuration')}</SheetTitle>
+                <SheetDescription>
+                  {t('triad.sheet.configDescription', 'Triad roles, flow, and appearance')}
+                </SheetDescription>
+              </SheetHeader>
+              <TriadConfigDrawer detectedAgents={detectedAgents} />
+            </SheetContent>
+          </Sheet>
+        </>
+      ) : null}
     </div>
   )
 }
