@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+﻿import { contextBridge, ipcRenderer } from 'electron'
 import { HIDDEN_WINDOW_FRAME_PUMP_STOP_CHANNEL } from '../shared/app-lifecycle/windows/hidden-window-frame-pump'
 import { installHiddenWindowFramePump } from './renderer/hidden-window-frame-pump'
 import type { PreloadApi } from './api-types'
@@ -99,6 +99,7 @@ import { cursorAccountsApi } from './api/agent-accounts/cursor-accounts-bridge'
 import { copilotAccountsApi } from './api/agent-accounts/copilot-accounts-bridge'
 import { sshApi } from './api/ssh/ssh-bridge'
 import { triadApi } from './api/triad/triad-bridge'
+import { triadPhase2Api } from './api/triad/triad-phase2-bridge'
 import { plainSshTerminalApi } from './api/terminal/plain-ssh-terminal-bridge'
 import { legacyRelayBridgeApi } from './api/mobile/legacy-relay-bridge-api'
 import { automationsApi } from './api/automations/automations-bridge'
@@ -228,7 +229,8 @@ const api = {
   mobile: mobileApi,
   agentStatus: agentStatusApi,
   speech: speechApi,
-  triad: triadApi
+  triad: triadApi,
+  triadPhase2: triadPhase2Api
 } satisfies PreloadApi
 
 if (process.contextIsolated) {

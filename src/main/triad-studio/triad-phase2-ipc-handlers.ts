@@ -1,0 +1,313 @@
+import type { IpcHandleListener, IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
+import {
+  TRIAD_DAG_SCHEMA_VERSION,
+  validateTriadDagTemplate,
+  type TriadDagNode,
+  type TriadDagTemplate
+} from '../../shared/triad-studio/triad-dag-contract'
+import type {
+  TriadDeliveryResolution,
+  TriadDeliveryStatus
+} from '../../shared/triad-studio/triad-delivery-outcome'
+import {
+  assertTriadTrustedSender,
+  TriadUnauthorizedSenderError
+} from '../../shared/triad-studio/triad-ipc-guard'
+import {
+  TRIAD_PHASE2_IPC_CHANNELS,
+  type TriadDagNodeRuntimePayload,
+  type TriadPhase2IpcHandleChannel,
+  type TriadSendThreadMentionPayload
+} from '../../shared/triad-studio/triad-phase2-channels'
+import type {
+  TriadGuardResult,
+  TriadRoleMap,
+  TriadStageStatus
+} from '../../shared/triad-studio/triad-types'
+import {
+  executeTriadDagStep,
+  TRIAD_DAG_RUNTIME_STATUSES,
+  type TriadDagNodeRunner
+} from './triad-dag-engine'
+import type { TriadDagStore } from './triad-dag-store'
+import { dispatchTriadMentions, type TriadMentionDeliverToTarget } from './triad-mention-dispatcher'
+import type { TriadThreadStore } from './triad-thread-store'
+
+type TriadPhase2IpcEvent = Parameters<IpcHandleListener>[0]
+
+export type TriadPhase2IpcHandlerDeps = {
+  dagStore: TriadDagStore
+  threadStore: TriadThreadStore
+  getRoles: () => Promise<TriadRoleMap>
+  runDagNode: TriadDagNodeRunner
+  deliverMentionTarget: TriadMentionDeliverToTarget
+  isTrustedSender: (sender: TriadPhase2IpcEvent['sender']) => boolean
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v)
+const badPayload = (message: string): TriadGuardResult<never> => ({
+  ok: false,
+  code: 'invalid_payload',
+  message
+})
+const isStageStatus = (v: unknown): v is TriadStageStatus =>
+  TRIAD_DAG_RUNTIME_STATUSES.some((status) => status === v)
+const DELIVERY_STATUSES: ReadonlySet<string> = new Set(
+  'journaled queued handed-to-terminal pending-timeout not-delivered unconfirmed refused cancelled'.split(
+    ' '
+  )
+)
+const isDeliveryStatus = (v: unknown): v is TriadDeliveryStatus =>
+  typeof v === 'string' && DELIVERY_STATUSES.has(v)
+
+function parseStringArray(raw: unknown): string[] | null {
+  if (raw === undefined) {
+    return []
+  }
+  return Array.isArray(raw) && raw.every((item): item is string => typeof item === 'string')
+    ? raw
+    : null
+}
+
+function isDagNode(raw: unknown): raw is TriadDagNode {
+  return (
+    isRecord(raw) &&
+    typeof raw.id === 'string' &&
+    typeof raw.label === 'string' &&
+    (raw.kind === 'agent' || raw.kind === 'gate') &&
+    Array.isArray(raw.dependsOn) &&
+    raw.dependsOn.every((item) => typeof item === 'string') &&
+    (raw.agent === undefined || typeof raw.agent === 'string')
+  )
+}
+
+function isDagTemplate(raw: unknown): raw is TriadDagTemplate {
+  return (
+    isRecord(raw) &&
+    raw.version === TRIAD_DAG_SCHEMA_VERSION &&
+    typeof raw.id === 'string' &&
+    typeof raw.name === 'string' &&
+    typeof raw.maxConcurrency === 'number' &&
+    Array.isArray(raw.nodes) &&
+    raw.nodes.every(isDagNode)
+  )
+}
+
+function isRuntimeState(raw: unknown): raw is TriadDagNodeRuntimePayload {
+  return (
+    isRecord(raw) &&
+    typeof raw.nodeId === 'string' &&
+    isStageStatus(raw.status) &&
+    typeof raw.attemptCount === 'number' &&
+    (raw.deliveryStatus === undefined || isDeliveryStatus(raw.deliveryStatus)) &&
+    (raw.operationId === undefined || typeof raw.operationId === 'string') &&
+    (raw.reason === undefined || typeof raw.reason === 'string')
+  )
+}
+
+function parseRuntimeStates(raw: unknown): TriadDagNodeRuntimePayload[] | null {
+  if (raw === undefined) {
+    return []
+  }
+  if (!Array.isArray(raw) || !raw.every(isRuntimeState)) {
+    return null
+  }
+  return raw
+}
+
+function toGuardFailure(error: unknown): TriadGuardResult<never> {
+  if (error instanceof TriadUnauthorizedSenderError) {
+    throw error
+  }
+  return {
+    ok: false,
+    code: 'triad_ipc_error',
+    message: error instanceof Error ? error.message : String(error)
+  }
+}
+
+export function registerTriadPhase2IpcHandlers(
+  ipc: IpcHandleRegistrar,
+  deps: TriadPhase2IpcHandlerDeps
+): void {
+  const registerTrustedHandle = (
+    channel: TriadPhase2IpcHandleChannel,
+    handler: (event: TriadPhase2IpcEvent, payload: unknown) => unknown
+  ): void => {
+    ipc.handle(channel, async (event, payload) => {
+      assertTriadTrustedSender(deps.isTrustedSender(event.sender), channel)
+      try {
+        return await handler(event, payload)
+      } catch (error) {
+        return toGuardFailure(error)
+      }
+    })
+  }
+  registerTrustedHandle(TRIAD_PHASE2_IPC_CHANNELS.listDagTemplates, deps.dagStore.loadTemplates)
+  registerTrustedHandle(TRIAD_PHASE2_IPC_CHANNELS.saveDagTemplate, async (_event, raw) => {
+    if (!isDagTemplate(raw)) {
+      return badPayload('Invalid saveDagTemplate payload.')
+    }
+    const checked = validateTriadDagTemplate(raw)
+    if (!checked.ok) {
+      return { ok: false, code: checked.code, message: checked.message }
+    }
+    return { ok: true, value: await deps.dagStore.saveTemplate(checked.value.template) }
+  })
+  registerTrustedHandle(TRIAD_PHASE2_IPC_CHANNELS.deleteDagTemplate, async (_event, raw) => {
+    if (typeof raw !== 'string') {
+      return badPayload('Invalid deleteDagTemplate payload.')
+    }
+    const result = await deps.dagStore.deleteTemplate(raw)
+    return result.ok
+      ? { ok: true }
+      : { ok: false, code: 'dag_template_delete_failed', message: result.warnings.join('; ') }
+  })
+  registerTrustedHandle(TRIAD_PHASE2_IPC_CHANNELS.runDagStep, async (_event, raw) => {
+    if (!isRecord(raw) || typeof raw.runId !== 'string') {
+      return badPayload('Invalid runDagStep payload.')
+    }
+    const template = raw.template
+    const states = parseRuntimeStates(raw.states)
+    const approvedGateIds = parseStringArray(raw.approvedGateIds)
+    if (!isDagTemplate(template) || !states || !approvedGateIds) {
+      return badPayload('Invalid runDagStep payload.')
+    }
+    const roles = await deps.getRoles()
+    return executeTriadDagStep({
+      template,
+      runId: raw.runId,
+      roles,
+      states,
+      approvedGateIds,
+      runner: deps.runDagNode
+    })
+  })
+  registerTrustedHandle(TRIAD_PHASE2_IPC_CHANNELS.listThreads, (_event, raw) => {
+    if (typeof raw !== 'string') {
+      return badPayload('Invalid listThreads payload.')
+    }
+    return deps.threadStore.listThreads(raw)
+  })
+  registerTrustedHandle(TRIAD_PHASE2_IPC_CHANNELS.createThread, (_event, raw) => {
+    if (
+      !isRecord(raw) ||
+      typeof raw.id !== 'string' ||
+      typeof raw.projectId !== 'string' ||
+      typeof raw.title !== 'string'
+    ) {
+      return badPayload('Invalid createThread payload.')
+    }
+    return deps.threadStore.createThread({
+      id: raw.id,
+      projectId: raw.projectId,
+      title: raw.title,
+      now: Date.now()
+    })
+  })
+  registerTrustedHandle(TRIAD_PHASE2_IPC_CHANNELS.readThreadMessages, (_event, raw) => {
+    if (typeof raw !== 'string') {
+      return badPayload('Invalid readThreadMessages payload.')
+    }
+    return deps.threadStore.readMessages(raw)
+  })
+  registerTrustedHandle(TRIAD_PHASE2_IPC_CHANNELS.sendThreadMention, async (_event, raw) => {
+    if (
+      !isRecord(raw) ||
+      typeof raw.threadId !== 'string' ||
+      typeof raw.messageId !== 'string' ||
+      typeof raw.content !== 'string'
+    ) {
+      return badPayload('Invalid sendThreadMention payload.')
+    }
+    const knownAgents = parseStringArray(raw.knownAgents)
+    if (!knownAgents || (raw.author !== undefined && typeof raw.author !== 'string')) {
+      return badPayload('Invalid sendThreadMention payload.')
+    }
+    const author = typeof raw.author === 'string' ? raw.author : undefined
+    const dispatched = await dispatchTriadMentions({
+      threadId: raw.threadId,
+      messageId: raw.messageId,
+      content: raw.content,
+      knownAgents,
+      deliverToTarget: deps.deliverMentionTarget,
+      threadStore: deps.threadStore,
+      ...(author === undefined ? {} : { author })
+    })
+    if (!dispatched.ok) {
+      return {
+        mentions: [],
+        dispatches: [],
+        message: null,
+        persistenceError: `${dispatched.code}: ${dispatched.message}`
+      }
+    }
+    const outcome = dispatched.value
+    const payload: TriadSendThreadMentionPayload = {
+      mentions: outcome.mentions,
+      dispatches: outcome.dispatches,
+      message: outcome.message,
+      ...(outcome.persistenceError === undefined
+        ? {}
+        : { persistenceError: outcome.persistenceError })
+    }
+    return payload
+  })
+  registerTrustedHandle(TRIAD_PHASE2_IPC_CHANNELS.deleteThread, (_event, raw) => {
+    if (
+      !isRecord(raw) ||
+      typeof raw.threadId !== 'string' ||
+      typeof raw.projectId !== 'string' ||
+      typeof raw.confirmedBySecurityDialog !== 'boolean'
+    ) {
+      return badPayload('Invalid deleteThread payload.')
+    }
+    return deps.threadStore.deleteThread({
+      threadId: raw.threadId,
+      projectId: raw.projectId,
+      confirmedBySecurityDialog: raw.confirmedBySecurityDialog
+    })
+  })
+}
+
+let defaultStores: Pick<TriadPhase2IpcHandlerDeps, 'dagStore' | 'threadStore' | 'getRoles'> | null =
+  null
+
+function noActiveHost(): TriadDeliveryResolution {
+  return {
+    status: 'unconfirmed',
+    source: 'structured-turn',
+    retryable: false,
+    neverResend: true,
+    requiresManualAction: true,
+    reason: 'No active Triad runtime host.'
+  }
+}
+
+export async function registerDefaultTriadPhase2IpcHandlers(
+  ipc: IpcHandleRegistrar
+): Promise<void> {
+  const { app } = await import('electron')
+  const path = await import('node:path')
+  const { isFullTrustRendererSender } =
+    await import('../ipc/renderer-requests/main-renderer-sender-trust')
+  const { createTriadDagStore } = await import('./triad-dag-store')
+  const { createTriadThreadStore } = await import('./triad-thread-store')
+  const { createTriadConfigStore } = await import('./triad-config-store')
+  if (!defaultStores) {
+    const userData = app.getPath('userData')
+    const configStore = createTriadConfigStore(path.join(userData, 'triad-studio-config.json'))
+    defaultStores = {
+      dagStore: createTriadDagStore(path.join(userData, 'triad-dag-templates.json')),
+      threadStore: createTriadThreadStore(path.join(userData, 'triad-threads')),
+      getRoles: async () => (await configStore.load()).config.roles
+    }
+  }
+  registerTriadPhase2IpcHandlers(ipc, {
+    ...defaultStores,
+    runDagNode: async () => noActiveHost(),
+    deliverMentionTarget: async () => noActiveHost(),
+    isTrustedSender: isFullTrustRendererSender
+  })
+}

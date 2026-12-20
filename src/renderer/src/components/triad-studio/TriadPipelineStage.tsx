@@ -55,29 +55,6 @@ function stageBorderClass(status: TriadStageStatus): string {
   return tones[status]
 }
 
-function TriadPhase2Panel(): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <section className="space-y-1.5 rounded-lg border border-dashed border-triad-border triad-panel-frost bg-triad-surface/90 p-3 text-2xs text-triad-text-2">
-      <h3 className="text-xs font-medium text-triad-text-1">
-        {t('triad.phase2.title', 'Phase 2 preview')}
-      </h3>
-      <p>
-        {t(
-          'triad.phase2.body',
-          '@mention multi-agent discussion flows and custom DAG node orchestration arrive in Phase 2, wired to real message and session contracts.'
-        )}
-      </p>
-      <p className="text-triad-text-3">
-        {t(
-          'triad.phase2.honesty',
-          'No placeholder inputs or simulated conversation data are shown here.'
-        )}
-      </p>
-    </section>
-  )
-}
-
 type TriadStageCardProps = {
   stage: TriadPipelineStageRecord
   busy: boolean
@@ -188,6 +165,12 @@ export function TriadPipelineStage({ run, roles }: TriadPipelineStageProps): Rea
               'Pick a run or start a pipeline from the left panel to see its coordinator, executor, and advisor stages.'
             )}
           </p>
+          <p className="mx-auto mt-2 max-w-md text-2xs text-triad-text-3">
+            {t(
+              'triad.pipeline.emptyGuide',
+              'Start a pipeline to create coordinator, executor and advisor stages.'
+            )}
+          </p>
         </div>
         {roles ? (
           <div className="rounded-lg border border-triad-border triad-panel-frost bg-triad-surface/90 p-3">
@@ -203,13 +186,6 @@ export function TriadPipelineStage({ run, roles }: TriadPipelineStageProps): Rea
             </ul>
           </div>
         ) : null}
-        <p className="text-2xs text-triad-text-3">
-          {t(
-            'triad.pipeline.emptyGuide',
-            'Start a pipeline to create coordinator, executor and advisor stages.'
-          )}
-        </p>
-        <TriadPhase2Panel />
       </section>
     )
   }
@@ -290,7 +266,6 @@ export function TriadPipelineStage({ run, roles }: TriadPipelineStageProps): Rea
           {error}
         </p>
       ) : null}
-      <TriadPhase2Panel />
     </section>
   )
 }

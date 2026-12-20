@@ -7,6 +7,11 @@ import type {
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { createDefaultTriadConfig } from '../../../../shared/triad-studio/triad-config-codec'
+import { createDefaultTriadDagTemplate } from '../../../../shared/triad-studio/triad-dag-contract'
+import type {
+  TriadDiscussionThread,
+  TriadThreadMessage
+} from '../../../../shared/triad-studio/triad-mention-contract'
 import type {
   TriadCapabilityState,
   TriadPersistedConfig,
@@ -147,6 +152,28 @@ type BootOptions = {
 
 const EMPTY_SNAPSHOT = makeSnapshot()
 
+function stubTriadPhase2(): void {
+  const p = window.api.triadPhase2
+  const d = createDefaultTriadDagTemplate
+  const thread: TriadDiscussionThread = JSON.parse(
+    '{"version":1,"id":"thread-quota-review","projectId":"repo-orca","title":"Quota ribbon review","archived":false,"createdAt":1797746700000,"updatedAt":1797747960000}'
+  )
+  const messages: TriadThreadMessage[] = JSON.parse(
+    '[{"id":"msg-quota-1","threadId":"thread-quota-review","role":"user","author":"fixture-owner","content":"@claude @codex compare two layouts for the quota ribbon.","mentions":["claude","codex"],"dispatches":[{"operationId":"op-quota-claude","targetAgent":"claude","mode":"parallel","status":"journaled"},{"operationId":"op-quota-codex","targetAgent":"codex","mode":"parallel","status":"queued"}],"createdAt":1797747000000},{"id":"msg-quota-2","threadId":"thread-quota-review","role":"agent","author":"claude","content":"The compact ring keeps the sidebar readable; the wide bar loses detail.","mentions":[],"dispatches":[],"createdAt":1797747300000}]'
+  )
+  const hint = { shouldSuggestArchive: false, count: 1, softLimit: 50 }
+  const m = messages[0] ?? null
+  p.listDagTemplates = () => Promise.resolve({ ok: true, templates: [d()], warnings: [] })
+  p.saveDagTemplate = (t) => Promise.resolve({ ok: true, value: t })
+  p.deleteDagTemplate = () => Promise.resolve({ ok: true })
+  p.runDagStep = () => Promise.resolve({ ok: true, paused: false, stalled: false, states: [] })
+  p.listThreads = () => Promise.resolve({ ok: true, threads: [thread], archiveHint: hint })
+  p.createThread = (i) => Promise.resolve({ ok: true, value: { ...thread, id: i.id } })
+  p.readThreadMessages = () => Promise.resolve({ ok: true, value: messages })
+  p.sendThreadMention = () => Promise.resolve({ mentions: [], dispatches: [], message: m })
+  p.deleteThread = () => Promise.resolve({ ok: true })
+}
+
 function boot(options: BootOptions = {}): void {
   const capabilities = options.capabilities ?? SUPPORTED
   useTriadStudioStore.setState({
@@ -161,6 +188,7 @@ function boot(options: BootOptions = {}): void {
     ? () => Promise.reject(new Error(options.reject))
     : () => Promise.resolve(capabilities)
   window.api.triad.getSnapshot = () => Promise.resolve(options.snapshot ?? EMPTY_SNAPSHOT)
+  stubTriadPhase2()
 }
 
 function ShellFrame(): React.JSX.Element {

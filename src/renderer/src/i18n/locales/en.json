@@ -35866,7 +35866,10 @@
       "errorTitle": "Failed to load Triad Studio",
       "retry": "Retry",
       "configDiagnosticsTitle": "Triad config needs attention",
-      "configLoadFailed": "The saved Triad config could not be loaded; saving is disabled until the file is fixed."
+      "configLoadFailed": "The saved Triad config could not be loaded; saving is disabled until the file is fixed.",
+      "viewRuns": "Runs",
+      "viewDag": "DAG",
+      "viewDiscuss": "Discuss"
     },
     "web": {
       "desktopOnly": "Triad Mode requires the Orca desktop app."
@@ -35936,11 +35939,6 @@
       "semiAuto": "Semi auto",
       "fullAuto": "Full auto"
     },
-    "phase2": {
-      "title": "Phase 2 preview",
-      "body": "@mention multi-agent discussion flows and custom DAG node orchestration arrive in Phase 2, wired to real message and session contracts.",
-      "honesty": "No placeholder inputs or simulated conversation data are shown here."
-    },
     "pipeline": {
       "approve": "Approve gate",
       "emptyTitle": "No pipeline run selected",
@@ -35992,8 +35990,59 @@
       "selectProject": "Select project",
       "kindFolder": "Folder",
       "kindGit": "Git",
-      "folderShort": "Folder",
       "toggleConfig": "Toggle Triad configuration"
+    },
+    "dag": {
+      "nodeId": "Node id",
+      "nodeLabel": "Label",
+      "nodeAgent": "Agent",
+      "nodeDependsOn": "Depends on (comma separated)",
+      "nodeHeading": "Node {{index}}",
+      "removeNode": "Remove node",
+      "retryOnce": "Retry once",
+      "gateBefore": "Wait for approval before running this node",
+      "kindGate": "Gate node",
+      "saved": "DAG template saved.",
+      "stalled": "Some pending nodes are blocked.",
+      "paused": "Run is waiting for approval.",
+      "deleteTemplate": "Delete template",
+      "loadDefault": "Load default template",
+      "pausedHint": "The run is paused until a gate is approved.",
+      "templateId": "Template id",
+      "templateName": "Template name",
+      "maxConcurrency": "Max concurrency",
+      "hint": "Up to 12 nodes; concurrency 1–3.",
+      "empty": "Pick a saved template or load the default to edit its nodes.",
+      "addNode": "Add node",
+      "save": "Save template",
+      "runStep": "Run step",
+      "resetRun": "Reset run",
+      "templatesHeading": "Saved templates",
+      "editorHeading": "Edit template",
+      "runHeading": "Node states"
+    },
+    "discuss": {
+      "deleteDescription": "Deletes this thread and its messages permanently.",
+      "deleteConfirmCheckbox": "I understand this cannot be undone.",
+      "deleteTitle": "Delete discussion thread?",
+      "cancel": "Cancel",
+      "deleteConfirm": "Delete thread",
+      "createInvalid": "Enter both a thread id and a title.",
+      "threadsHeading": "Threads",
+      "noThreads": "No discussion threads yet.",
+      "threadId": "Thread id",
+      "threadTitle": "Thread title",
+      "create": "Create thread",
+      "createHeading": "New thread",
+      "delete": "Delete thread",
+      "send": "Send",
+      "message": "Message with @agent mentions",
+      "emptyMessages": "No messages in this thread yet.",
+      "noProject": "Select a project to open threads.",
+      "dispatchResult": "Dispatch receipts",
+      "threadsWarning": "Some thread data could not be loaded.",
+      "persistenceError": "Message not saved: {{message}}",
+      "archiveHint": "{{count}} threads (soft limit {{limit}}). Consider archiving old ones."
     }
   }
 }

@@ -1,4 +1,4 @@
-import type { PreloadApi } from '../../../preload/api-types'
+﻿import type { PreloadApi } from '../../../preload/api-types'
 import type { StatsSummary } from '../../../shared/diagnostics/process-stats-types'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { createWebE2EApi } from './preload-api/app/web-e2e-api'
@@ -44,6 +44,7 @@ import { createWebPluginsApi } from './preload-api/host-capabilities/web-plugins
 import { createRateLimitsApi } from './preload-api/agents/web-rate-limits-api'
 import { createReposApi } from './preload-api/workspaces/web-repositories-api'
 import { createWebTriadApi } from './preload-api/triad/web-triad-api'
+import { createWebTriadPhase2Api } from './preload-api/triad/web-triad-phase2-api'
 import { createHooksApi, createRuntimeNamespaceApi } from './preload-api/web-review-api'
 import { createWebJiraApi } from './preload-api/jira/web-jira-api'
 import { callRuntimeResult } from './runtime/client/web-runtime-calls'
@@ -220,6 +221,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     ...createWebAgentStatusApi(),
     ...createWebMobileApi(),
     ...createWebTelemetryApi(),
-    triad: createWebTriadApi()
+    triad: createWebTriadApi(),
+    triadPhase2: createWebTriadPhase2Api()
   }
 }

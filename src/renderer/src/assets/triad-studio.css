@@ -10,8 +10,7 @@
   --triad-text-1: #18191c;
   --triad-text-2: #46484d;
   --triad-text-3: #53565e;
-  /* oxfmt-ignore */
-  --triad-beam: #2563EB;
+  --triad-beam: #2563eb;
   --triad-ember: #d97757;
   --triad-signal: #10b981;
   --triad-danger: color-mix(in srgb, var(--triad-ember), var(--triad-text-1) 36%);

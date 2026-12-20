@@ -1,4 +1,4 @@
-import type {
+﻿import type {
   AntigravityAccountsApi,
   ClaudeAccountsApi,
   CodexAccountsApi,
@@ -102,6 +102,7 @@ import type {
   WorktreeApi
 } from './api/workspaces/worktree-api'
 import type { TriadPreloadApi } from '../shared/triad-studio/triad-types'
+import type { TriadPhase2PreloadApi } from '../shared/triad-studio/triad-phase2-channels'
 
 // Flattens contracts that share one PreloadApi key: an intersection is not type-identical to the flat shape.
 type Merged<T> = { [K in keyof T]: T[K] }
@@ -227,6 +228,7 @@ export type PreloadApi = {
   mobile: MobileApi
   speech: SpeechApi
   triad: TriadPreloadApi
+  triadPhase2: TriadPhase2PreloadApi
 }
 
 declare global {

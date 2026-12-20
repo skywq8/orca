@@ -61,15 +61,7 @@ export function TriadTopbar({
             {projects.map((project) => (
               <SelectItem key={project.id} value={project.id}>
                 <span className="truncate">{project.label}</span>
-                <Badge
-                  variant="compactOutline"
-                  className="ml-1.5"
-                  title={
-                    project.workspaceKind === 'folder'
-                      ? t('triad.topbar.folderShort', 'Folder')
-                      : undefined
-                  }
-                >
+                <Badge variant="compactOutline" className="ml-1.5">
                   {project.workspaceKind === 'folder'
                     ? t('triad.topbar.kindFolder', 'Folder')
                     : t('triad.topbar.kindGit', 'Git')}

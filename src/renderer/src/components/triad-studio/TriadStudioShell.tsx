@@ -8,12 +8,15 @@ import {
   SheetHeader,
   SheetTitle
 } from '@/components/ui/sheet'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTriadStudioStore } from '@/store/triad-studio/triad-studio-store'
 import { TriadArenaStage } from './TriadArenaStage'
 import { TriadConfigDrawer } from './TriadConfigDrawer'
+import { TriadDagView } from './TriadDagView'
+import { TriadDiscussView } from './TriadDiscussView'
 import { TriadDotWave } from './TriadDotWave'
 import { TriadPipelineStage } from './TriadPipelineStage'
 import { TriadRunSidebar } from './TriadRunSidebar'
@@ -45,6 +48,7 @@ export default function TriadStudioShell(): React.JSX.Element {
   const [configOpen, setConfigOpen] = useState(true)
   const [runsSheetOpen, setRunsSheetOpen] = useState(false)
   const [configSheetOpen, setConfigSheetOpen] = useState(false)
+  const [view, setView] = useState<string>('runs')
 
   useEffect(() => {
     const unsubscribe = ensureSubscribed()
@@ -178,11 +182,31 @@ export default function TriadStudioShell(): React.JSX.Element {
                       ) : null}
                     </div>
                   ) : null}
-                  {selectedRun?.mode === 'arena' ? (
-                    <TriadArenaStage run={selectedRun} />
-                  ) : (
-                    <TriadPipelineStage run={selectedRun} roles={roles} />
-                  )}
+                  <Tabs value={view} onValueChange={setView}>
+                    <TabsList>
+                      <TabsTrigger value="runs">{t('triad.shell.viewRuns', 'Runs')}</TabsTrigger>
+                      <TabsTrigger value="dag">{t('triad.shell.viewDag', 'DAG')}</TabsTrigger>
+                      <TabsTrigger value="discuss">
+                        {t('triad.shell.viewDiscuss', 'Discuss')}
+                      </TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="runs">
+                      {selectedRun?.mode === 'arena' ? (
+                        <TriadArenaStage run={selectedRun} />
+                      ) : (
+                        <TriadPipelineStage run={selectedRun} roles={roles} />
+                      )}
+                    </TabsContent>
+                    <TabsContent value="dag">
+                      <TriadDagView />
+                    </TabsContent>
+                    <TabsContent value="discuss">
+                      <TriadDiscussView
+                        selectedProject={selectedProject}
+                        detectedAgents={detectedAgents}
+                      />
+                    </TabsContent>
+                  </Tabs>
                 </main>
               </ScrollArea>
             )}

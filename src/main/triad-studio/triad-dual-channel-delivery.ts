@@ -87,6 +87,14 @@ function isDispatchState(value: string): value is TriadStructuredTurnDispatchSta
 export function safeResolveStructuredTurnDelivery(
   input: TriadStructuredDeliveryInput
 ): TriadDeliveryResolution {
+  if (input.cancelled === true) {
+    return resolveStructuredTurnDelivery({
+      kind: 'refused',
+      refusalCode: '',
+      elapsedMs: 0,
+      cancelled: true
+    })
+  }
   const invalidElapsed = !Number.isFinite(input.elapsedMs) || input.elapsedMs < 0
   if (invalidElapsed && input.kind === 'sent' && input.submission?.dispatchState === 'pending') {
     return turnFail('pending-timeout', 'Invalid elapsedMs.')
@@ -94,10 +102,6 @@ export function safeResolveStructuredTurnDelivery(
   const elapsedMs = invalidElapsed ? 0 : input.elapsedMs
   const { budgetMs } = input
   const timing = budgetMs === undefined ? { elapsedMs } : { elapsedMs, budgetMs }
-  if (input.cancelled === true) {
-    const cancelled = { ...timing, cancelled: true }
-    return resolveStructuredTurnDelivery({ kind: 'refused', refusalCode: '', ...cancelled })
-  }
   if (input.kind === 'refused') {
     if (typeof input.refusalCode !== 'string') {
       return turnFail('unconfirmed', 'Invalid refusalCode.')
