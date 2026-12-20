@@ -15,6 +15,7 @@ export type TriadMentionTargetRequest = {
   messageId: string
   targetAgent: string
   operationId: string
+  content?: string
 }
 
 export type TriadMentionDeliverToTarget = (
@@ -99,7 +100,8 @@ export async function dispatchTriadMentions(
         threadId,
         messageId,
         targetAgent: dispatch.targetAgent,
-        operationId: dispatch.operationId
+        operationId: dispatch.operationId,
+        content: args.content
       })
     )
   )

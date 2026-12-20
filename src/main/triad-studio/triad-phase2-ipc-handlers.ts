@@ -6,10 +6,7 @@ import {
   type TriadDagNode,
   type TriadDagTemplate
 } from '../../shared/triad-studio/triad-dag-contract'
-import type {
-  TriadDeliveryResolution,
-  TriadDeliveryStatus
-} from '../../shared/triad-studio/triad-delivery-outcome'
+import type { TriadDeliveryStatus } from '../../shared/triad-studio/triad-delivery-outcome'
 import {
   assertTriadTrustedSender,
   TriadUnauthorizedSenderError
@@ -32,6 +29,7 @@ import {
 } from './triad-dag-engine'
 import type { TriadDagStore } from './triad-dag-store'
 import { dispatchTriadMentions, type TriadMentionDeliverToTarget } from './triad-mention-dispatcher'
+import type { createTriadPhase2DefaultRuntime as createTriadPhase2DefaultRuntimeType } from './triad-phase2-default-runtime'
 import type { TriadThreadStore } from './triad-thread-store'
 
 type TriadPhase2IpcEvent = Parameters<IpcHandleListener>[0]
@@ -42,6 +40,7 @@ export type TriadPhase2IpcHandlerDeps = {
   getRoles: () => Promise<TriadRoleMap>
   runDagNode: TriadDagNodeRunner
   deliverMentionTarget: TriadMentionDeliverToTarget
+  registerRunTemplate?: (runId: string, template: TriadDagTemplate) => void
   isTrustedSender: (sender: TriadPhase2IpcEvent['sender']) => boolean
 }
 
@@ -169,6 +168,7 @@ export function registerTriadPhase2IpcHandlers(
       return badPayload('Invalid runDagStep payload.')
     }
     const roles = await deps.getRoles()
+    deps.registerRunTemplate?.(raw.runId, template)
     return executeTriadDagStep({
       template,
       runId: raw.runId,
@@ -263,16 +263,7 @@ export function registerTriadPhase2IpcHandlers(
 let defaultStores: Pick<TriadPhase2IpcHandlerDeps, 'dagStore' | 'threadStore' | 'getRoles'> | null =
   null
 
-function noActiveHost(): TriadDeliveryResolution {
-  return {
-    status: 'unconfirmed',
-    source: 'structured-turn',
-    retryable: false,
-    neverResend: true,
-    requiresManualAction: true,
-    reason: 'No active Triad runtime host.'
-  }
-}
+let defaultRuntime: Awaited<ReturnType<typeof createTriadPhase2DefaultRuntimeType>> | null = null
 
 export async function registerDefaultTriadPhase2IpcHandlers(
   ipc: IpcHandleRegistrar
@@ -293,10 +284,17 @@ export async function registerDefaultTriadPhase2IpcHandlers(
       getRoles: async () => (await configStore.load()).config.roles
     }
   }
+  if (!defaultRuntime) {
+    const { createTriadPhase2DefaultRuntime } = await import('./triad-phase2-default-runtime')
+    defaultRuntime = await createTriadPhase2DefaultRuntime({
+      threadStore: defaultStores.threadStore
+    })
+  }
   registerTriadPhase2IpcHandlers(ipc, {
     ...defaultStores,
-    runDagNode: async () => noActiveHost(),
-    deliverMentionTarget: async () => noActiveHost(),
+    runDagNode: defaultRuntime.runDagNode,
+    deliverMentionTarget: defaultRuntime.deliverMentionTarget,
+    registerRunTemplate: defaultRuntime.liveBus.registerRunTemplate,
     isTrustedSender: isFullTrustRendererSender
   })
 }
