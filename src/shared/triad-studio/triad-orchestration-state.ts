@@ -32,6 +32,13 @@ function isActiveStatus(status: TriadStageStatus): boolean {
   return status === 'pending' || status === 'running' || status === 'awaiting_gate'
 }
 
+function transitionError(
+  code: string,
+  message: string
+): { ok: false; code: string; message: string } {
+  return { ok: false, code, message }
+}
+
 export function createPipelineRun(input: TriadCreatePipelineInput): TriadRunRecord {
   const enabledRoles = PIPELINE_STAGE_ORDER.filter((role) => {
     const assignment = input.roles[role]
@@ -147,7 +154,13 @@ export type TriadCreateArenaInput = {
   projectId: string
   workspaceKind: TriadWorkspaceKind
   prompt: string
-  competitors: readonly { id: string; agent: string; worktreeId: string; branch?: string }[]
+  competitors: readonly {
+    id: string
+    agent: string
+    worktreeId: string
+    branch?: string
+    sessionId?: string
+  }[]
   now: number
 }
 
@@ -166,28 +179,33 @@ export function createArenaRun(
   const competitors: TriadArenaCompetitorRecord[] = []
   for (let index = 0; index < input.competitors.length; index++) {
     const entry = input.competitors[index]
-    if (seenIds.has(entry.id)) {
-      return {
-        ok: false,
-        code: 'duplicate_competitor_id',
-        message: `Duplicate competitor id: ${entry.id}.`
-      }
+    const id = entry.id.trim()
+    const worktreeId = entry.worktreeId.trim()
+    if (id.length === 0) {
+      return transitionError('empty_competitor_id', 'Arena competitor id must not be empty.')
     }
-    if (seenWorktrees.has(entry.worktreeId)) {
-      return {
-        ok: false,
-        code: 'duplicate_worktree_slot',
-        message: `Duplicate worktree id assigned to arena slot: ${entry.worktreeId}.`
-      }
+    if (worktreeId.length === 0) {
+      return transitionError('empty_worktree_id', 'Arena competitor worktree id must not be empty.')
     }
-    seenIds.add(entry.id)
-    seenWorktrees.add(entry.worktreeId)
+    if (seenIds.has(id)) {
+      return transitionError('duplicate_competitor_id', `Duplicate competitor id: ${id}.`)
+    }
+    if (seenWorktrees.has(worktreeId)) {
+      return transitionError(
+        'duplicate_worktree_slot',
+        `Duplicate worktree id assigned to arena slot: ${worktreeId}.`
+      )
+    }
+    seenIds.add(id)
+    seenWorktrees.add(worktreeId)
+    const sessionId = entry.sessionId?.trim()
     competitors.push({
-      id: entry.id,
+      id,
       slot: index + 1,
       agent: entry.agent.trim(),
-      worktreeId: entry.worktreeId,
+      worktreeId,
       ...(entry.branch !== undefined ? { branch: entry.branch } : {}),
+      ...(sessionId ? { sessionId } : {}),
       status: 'running',
       cleanupEligible: false,
       startedAt: input.now

@@ -279,7 +279,8 @@ describe('triad-orchestration-state', () => {
       seq: 1,
       config: createDefaultTriadConfig(),
       runs: [baseRun],
-      activeRunId: baseRun.id
+      activeRunId: baseRun.id,
+      configDiagnostics: { loadFailed: false, warnings: [] }
     }
 
     const stale = reconcileSnapshotWithEvent(snapshot, {
@@ -414,5 +415,181 @@ describe('triad-orchestration-state', () => {
     expect(updatedComp.snapshot.seq).toBe(5)
     expect(updatedComp.snapshot.runs[1].status).toBe('completed')
     expect(updatedComp.snapshot.runs[1].competitors?.[0].summary).toBe('winner diff')
+  })
+
+  it('preserves config diagnostics through event reconciliation', () => {
+    const baseRun = createPipelineRun({
+      id: 'pipe-diagnostics',
+      projectId: 'proj-1',
+      workspaceKind: 'git',
+      prompt: 'diagnostics test',
+      flowMode: 'semi-auto',
+      roles: THREE_ROLES,
+      now: 100
+    })
+    const diagnostics = { loadFailed: true, warnings: ['roles.coordinator.agent: unknown agent'] }
+    const snapshot: TriadSnapshot = {
+      seq: 1,
+      config: createDefaultTriadConfig(),
+      runs: [baseRun],
+      activeRunId: baseRun.id,
+      configDiagnostics: diagnostics
+    }
+    const reconciled = reconcileSnapshotWithEvent(snapshot, {
+      kind: 'stage-updated',
+      seq: 2,
+      timestamp: 200,
+      runId: baseRun.id,
+      runStatus: 'awaiting_gate',
+      stage: { role: 'coordinator', agent: 'antigravity', status: 'completed' }
+    })
+    expect(reconciled.needsResync).toBe(false)
+    expect(reconciled.snapshot.configDiagnostics).toEqual(diagnostics)
+  })
+
+  it('carries provisioned session ids into arena competitors without inventing one', () => {
+    const created = createArenaRun({
+      id: 'arena-sessions',
+      projectId: 'proj-1',
+      workspaceKind: 'git',
+      prompt: 'race',
+      competitors: [
+        { id: 'c1', agent: 'claude', worktreeId: 'wt-1', sessionId: 'sess-real-1' },
+        { id: 'c2', agent: 'codex', worktreeId: 'wt-2', sessionId: '   ' },
+        { id: 'c3', agent: 'antigravity', worktreeId: 'wt-3' }
+      ],
+      now: 100
+    })
+    expect(created.ok).toBe(true)
+    if (!created.ok) {
+      return
+    }
+    const competitors = created.run.competitors ?? []
+    expect(competitors[0].sessionId).toBe('sess-real-1')
+    expect('sessionId' in competitors[1]).toBe(false)
+    expect('sessionId' in competitors[2]).toBe(false)
+  })
+
+  it('resets stale config diagnostics on config-updated and copies explicit diagnostics', () => {
+    const baseRun = createPipelineRun({
+      id: 'pipe-config-diag',
+      projectId: 'proj-1',
+      workspaceKind: 'git',
+      prompt: 'diag sync',
+      flowMode: 'semi-auto',
+      roles: THREE_ROLES,
+      now: 100
+    })
+    const staleSnapshot: TriadSnapshot = {
+      seq: 1,
+      config: createDefaultTriadConfig(),
+      runs: [baseRun],
+      activeRunId: baseRun.id,
+      configDiagnostics: { loadFailed: true, warnings: ['stale warning'] }
+    }
+
+    const cleared = reconcileSnapshotWithEvent(staleSnapshot, {
+      kind: 'config-updated',
+      seq: 2,
+      timestamp: 200,
+      config: { ...createDefaultTriadConfig(), confirmedByUser: true }
+    })
+    expect(cleared.needsResync).toBe(false)
+    expect(cleared.snapshot.seq).toBe(2)
+    expect(cleared.snapshot.configDiagnostics).toEqual({ loadFailed: false, warnings: [] })
+
+    const incomingWarnings = ['roles.advisor.agent: reset']
+    const updated = reconcileSnapshotWithEvent(cleared.snapshot, {
+      kind: 'config-updated',
+      seq: 3,
+      timestamp: 300,
+      config: createDefaultTriadConfig(),
+      configDiagnostics: { loadFailed: false, warnings: incomingWarnings }
+    })
+    incomingWarnings.push('mutated later')
+    expect(updated.needsResync).toBe(false)
+    expect(updated.snapshot.seq).toBe(3)
+    expect(updated.snapshot.configDiagnostics).toEqual({
+      loadFailed: false,
+      warnings: ['roles.advisor.agent: reset']
+    })
+  })
+
+  it('rejects empty or whitespace-duplicate arena ids and stores trimmed values', () => {
+    expect(
+      createArenaRun({
+        id: 'arena-empty-id',
+        projectId: 'proj-1',
+        workspaceKind: 'git',
+        prompt: 'race',
+        competitors: [
+          { id: '   ', agent: 'claude', worktreeId: 'wt-1' },
+          { id: 'c2', agent: 'codex', worktreeId: 'wt-2' }
+        ],
+        now: 100
+      })
+    ).toMatchObject({ ok: false, code: 'empty_competitor_id' })
+
+    expect(
+      createArenaRun({
+        id: 'arena-empty-wt',
+        projectId: 'proj-1',
+        workspaceKind: 'git',
+        prompt: 'race',
+        competitors: [
+          { id: 'c1', agent: 'claude', worktreeId: '  ' },
+          { id: 'c2', agent: 'codex', worktreeId: 'wt-2' }
+        ],
+        now: 100
+      })
+    ).toMatchObject({ ok: false, code: 'empty_worktree_id' })
+
+    expect(
+      createArenaRun({
+        id: 'arena-dup-id-trim',
+        projectId: 'proj-1',
+        workspaceKind: 'git',
+        prompt: 'race',
+        competitors: [
+          { id: ' c1 ', agent: 'claude', worktreeId: 'wt-1' },
+          { id: 'c1', agent: 'codex', worktreeId: 'wt-2' }
+        ],
+        now: 100
+      })
+    ).toMatchObject({ ok: false, code: 'duplicate_competitor_id' })
+
+    expect(
+      createArenaRun({
+        id: 'arena-dup-wt-trim',
+        projectId: 'proj-1',
+        workspaceKind: 'git',
+        prompt: 'race',
+        competitors: [
+          { id: 'c1', agent: 'claude', worktreeId: ' wt-1 ' },
+          { id: 'c2', agent: 'codex', worktreeId: 'wt-1' }
+        ],
+        now: 100
+      })
+    ).toMatchObject({ ok: false, code: 'duplicate_worktree_slot' })
+
+    const trimmed = createArenaRun({
+      id: 'arena-trimmed',
+      projectId: 'proj-1',
+      workspaceKind: 'git',
+      prompt: 'race',
+      competitors: [
+        { id: ' c1 ', agent: 'claude', worktreeId: ' wt-1 ' },
+        { id: ' c2 ', agent: 'codex', worktreeId: ' wt-2 ' }
+      ],
+      now: 100
+    })
+    expect(trimmed.ok).toBe(true)
+    if (!trimmed.ok) {
+      return
+    }
+    expect(trimmed.run.competitors?.map((c) => [c.id, c.worktreeId])).toEqual([
+      ['c1', 'wt-1'],
+      ['c2', 'wt-2']
+    ])
   })
 })

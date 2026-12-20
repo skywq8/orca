@@ -90,11 +90,17 @@ export type TriadQuotaSummary = {
   prepaidBalanceText?: string
 }
 
+export type TriadConfigDiagnostics = {
+  loadFailed: boolean
+  warnings: string[]
+}
+
 export type TriadSnapshot = {
   seq: number
   config: TriadPersistedConfig
   runs: TriadRunRecord[]
   activeRunId: string | null
+  configDiagnostics: TriadConfigDiagnostics
 }
 
 export type TriadEventFrame =
@@ -125,6 +131,7 @@ export type TriadEventFrame =
       seq: number
       timestamp: number
       config: TriadPersistedConfig
+      configDiagnostics?: TriadConfigDiagnostics
     }
 
 export type TriadCapabilityState =
@@ -172,10 +179,11 @@ export type TriadCleanupArenaWorktreesInput = {
   confirmedBySecurityDialog: boolean
 }
 
-export type TriadOpenInOrcaInput = {
-  worktreeId: string
-  sessionId?: string
-}
+export type TriadCleanupArenaWorktreesResult =
+  | { ok: true; removedWorktreeIds: string[] }
+  | { ok: false; code: string; message: string; removedWorktreeIds?: string[] }
+
+export type TriadOpenInOrcaInput = { worktreeId: string }
 
 export type TriadPreloadApi = {
   getCapabilities: () => Promise<TriadCapabilityState>
@@ -189,7 +197,7 @@ export type TriadPreloadApi = {
   ) => Promise<TriadGuardResult<TriadRunRecord>>
   cleanupArenaWorktrees: (
     input: TriadCleanupArenaWorktreesInput
-  ) => Promise<TriadGuardResult<{ removedWorktreeIds: string[] }>>
+  ) => Promise<TriadCleanupArenaWorktreesResult>
   cancelRun: (runId: string) => Promise<TriadGuardResult<TriadRunRecord>>
   openInOrca: (input: TriadOpenInOrcaInput) => Promise<TriadGuardResult>
   onEvent: (listener: (frame: TriadEventFrame) => void) => () => void

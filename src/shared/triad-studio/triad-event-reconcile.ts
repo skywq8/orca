@@ -18,7 +18,20 @@ export function reconcileSnapshotWithEvent(
     return { snapshot, needsResync: true }
   }
   if (frame.kind === 'config-updated') {
-    return { snapshot: { ...snapshot, seq: frame.seq, config: frame.config }, needsResync: false }
+    return {
+      snapshot: {
+        ...snapshot,
+        seq: frame.seq,
+        config: frame.config,
+        configDiagnostics: frame.configDiagnostics
+          ? {
+              loadFailed: frame.configDiagnostics.loadFailed,
+              warnings: [...frame.configDiagnostics.warnings]
+            }
+          : { loadFailed: false, warnings: [] }
+      },
+      needsResync: false
+    }
   }
   if (frame.kind === 'run-upserted') {
     return {
