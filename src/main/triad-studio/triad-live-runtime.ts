@@ -20,6 +20,7 @@ import type {
 } from './triad-mention-dispatcher'
 import type { TriadOrchestrationAdapter } from './triad-runtime-adapter'
 import type { TriadThreadStore } from './triad-thread-store'
+import { toTriadHostOperationId } from './triad-host-operation-id'
 
 export type TriadFollowUpTurnHost = StructuredAgentTurnHost & {
   deps: { store: { getConversation: (sessionId: string) => { currentFence: number } | null } }
@@ -194,7 +195,7 @@ export function createTriadLiveRuntime(deps: TriadLiveRuntimeDeps): TriadLiveRun
       return failDagNode(execution, worktree.message)
     }
     const worktreeId = worktree.worktreeId
-    const baseFactory = deps.createSurfaceFactory(execution.operationId)
+    const baseFactory = deps.createSurfaceFactory(toTriadHostOperationId(execution.operationId))
     if (baseFactory === null) {
       return failDagNode(execution, 'Agent launch surfaces are unavailable.')
     }
@@ -255,7 +256,7 @@ export function createTriadLiveRuntime(deps: TriadLiveRuntimeDeps): TriadLiveRun
         host,
         sessionId: existingSessionId,
         callerKey: deps.callerKey ?? 'triad-studio',
-        operationId: dispatch.operationId,
+        operationId: toTriadHostOperationId(dispatch.operationId),
         promptText,
         attemptCount: 0
       })
@@ -272,7 +273,7 @@ export function createTriadLiveRuntime(deps: TriadLiveRuntimeDeps): TriadLiveRun
     if (runtime === null) {
       return failUnconfirmed('launch', 'Orca runtime is not ready.')
     }
-    const baseFactory = deps.createSurfaceFactory(dispatch.operationId)
+    const baseFactory = deps.createSurfaceFactory(toTriadHostOperationId(dispatch.operationId))
     if (baseFactory === null) {
       return failUnconfirmed('launch', 'Agent launch surfaces are unavailable.')
     }
