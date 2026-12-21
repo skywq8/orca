@@ -172,3 +172,17 @@ describe('DAG draft worktreePolicy round trip', () => {
     )
   })
 })
+
+describe('DAG draft promptTemplate round trip', () => {
+  it('keeps a prompt verbatim and omits blank prompts', () => {
+    const node = dagNode({
+      promptTemplate: 'Review README.md',
+      worktreePolicy: dag.TRIAD_DEFAULT_WORKTREE_POLICY
+    })
+    expect(toDagNodeDraft(node).promptTemplate).toBe('Review README.md')
+    expect(toDagNode(toDagNodeDraft(node))).toEqual(node)
+    const blank = dagNode({ promptTemplate: '   ' })
+    expect(toDagNode(toDagNodeDraft(blank)).promptTemplate).toBeUndefined()
+    expect(toDagNodeDraft(dagNode()).promptTemplate).toBe('')
+  })
+})

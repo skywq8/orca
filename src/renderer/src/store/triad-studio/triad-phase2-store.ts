@@ -24,6 +24,7 @@ export type DagNodeDraft = {
   kind: dag.TriadDagNodeKind
   agent: string
   dependsOn: string
+  promptTemplate: string
   gateBefore: boolean
   maxRetries: string
   worktreePolicy: dag.TriadWorktreePolicy
@@ -39,8 +40,7 @@ export type DagTemplateDraft = {
 let dagRowKeySeed = 0
 
 function createDagRowKey(): string {
-  dagRowKeySeed += 1
-  return `dag-row-${dagRowKeySeed}`
+  return `dag-row-${(dagRowKeySeed += 1)}`
 }
 
 export function toDagNodeDraft(node: dag.TriadDagNode): DagNodeDraft {
@@ -51,6 +51,7 @@ export function toDagNodeDraft(node: dag.TriadDagNode): DagNodeDraft {
     kind: node.kind,
     agent: node.agent ?? '',
     dependsOn: node.dependsOn.join(', '),
+    promptTemplate: node.promptTemplate ?? '',
     gateBefore: node.gateBefore === true || node.kind === 'gate',
     maxRetries: String(node.maxRetries ?? 0),
     worktreePolicy: node.worktreePolicy ?? dag.TRIAD_DEFAULT_WORKTREE_POLICY
@@ -73,6 +74,7 @@ export function toDagNode(node: DagNodeDraft): dag.TriadDagNode {
     label: node.label.trim(),
     kind: node.kind,
     ...(node.kind === 'agent' && agent.length > 0 ? { agent } : {}),
+    ...(node.promptTemplate.trim() ? { promptTemplate: node.promptTemplate.trim() } : {}),
     dependsOn: node.dependsOn
       .split(',')
       .map((part) => part.trim())
@@ -101,6 +103,7 @@ export function emptyDagNodeDraft(index: number, label: string): DagNodeDraft {
     kind: 'agent',
     agent: '',
     dependsOn: '',
+    promptTemplate: '',
     gateBefore: false,
     maxRetries: '0',
     worktreePolicy: dag.TRIAD_DEFAULT_WORKTREE_POLICY

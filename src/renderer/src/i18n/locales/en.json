@@ -36019,7 +36019,10 @@
       "resetRun": "Reset run",
       "templatesHeading": "Saved templates",
       "editorHeading": "Edit template",
-      "runHeading": "Node states"
+      "runHeading": "Node states",
+      "nodePrompt": "Prompt / role instructions",
+      "runGoal": "Task goal for this DAG run",
+      "markCompleted": "Mark completed"
     },
     "discuss": {
       "deleteDescription": "Deletes this thread and its messages permanently.",

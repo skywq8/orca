@@ -90,7 +90,7 @@ export function TriadDagLiveStateRow({
             </Button>
           ) : null}
           <Button size="sm" variant="outline" disabled={busy} onClick={onMarkCompleted}>
-            {t('triad.status.completed', 'Completed')}
+            {t('triad.dag.markCompleted', 'Mark completed')}
           </Button>
         </div>
       ) : null}

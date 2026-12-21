@@ -353,10 +353,10 @@ describe('deliverTriadInitialTurn', () => {
     expect(anonymous.canAutoRetry).toBe(false)
   })
 
-  it('collapses structured launch failures to unconfirmed without automatic retry', async () => {
+  it('keeps the structured launch error reason on unconfirmed without automatic retry', async () => {
     const surfaces = makeFactory({
       createStructuredSession: async () => {
-        throw new Error('nope')
+        throw new Error('Invalid operation id format')
       }
     })
     const result = await deliverTriadInitialTurn({
@@ -373,6 +373,32 @@ describe('deliverTriadInitialTurn', () => {
     expect(result.neverResend).toBe(true)
     expect(result.retryable).toBe(false)
     expect(result.requiresManualAction).toBe(true)
+    expect(result.reason).toBe('Invalid operation id format')
+  })
+
+  it('keeps the terminal launch error reason on unconfirmed without automatic retry', async () => {
+    const surfaces = makeFactory({
+      createTerminalAgent: async () => {
+        throw new Error('terminal launch refused')
+      }
+    })
+    const runtime: TriadDeliveryRuntime = {
+      getStructuredAgentSessionCreateSupport: async () => {
+        throw new Error('a pure TUI agent must not read structured support')
+      }
+    }
+    const result = await deliverTriadInitialTurn({
+      runtime,
+      worktreeId: 'wt-1',
+      agent: 'trae',
+      promptText: 'hello',
+      operationId: 'op-1',
+      attemptCount: 0,
+      surfaces
+    })
+    expect(result.status).toBe('unconfirmed')
+    expect(result.neverResend).toBe(true)
+    expect(result.reason).toBe('terminal launch refused')
   })
 })
 

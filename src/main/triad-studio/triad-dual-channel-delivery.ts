@@ -25,6 +25,7 @@ import {
   type TriadDeliveryResolution,
   type TriadStructuredTurnDispatchState
 } from '../../shared/triad-studio/triad-delivery-outcome'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export type TriadDeliveryOutcome = TriadDeliveryResolution & { canAutoRetry: boolean }
 
@@ -32,7 +33,7 @@ export type TriadDeliveryRuntime = CreateSupportRuntime & {
   requireStore?: AgentLaunchSurfaceExecution['runtime']['requireStore']
 }
 
-type RetryEvidence = { hasIdempotentOperationId: boolean; attemptCount: number }
+type RetryEvidence = { hasIdempotentOperationId: boolean; attemptCount: number; reason?: string }
 type HaltFields = { retryable: false; neverResend: true; requiresManualAction: true }
 type TurnFailureStatus = 'unconfirmed' | 'pending-timeout'
 
@@ -48,25 +49,22 @@ function turnFail(status: TurnFailureStatus, reason: string): TriadDeliveryResol
 
 export type TriadLaunchDeliveryInput = RetryEvidence & { outcome: string; messageId?: string }
 
-export function safeResolveLaunchDelivery(
-  input: TriadLaunchDeliveryInput
-): TriadDeliveryResolution {
+export function safeResolveLaunchDelivery(input: TriadLaunchDeliveryInput) {
   if (!Number.isInteger(input.attemptCount) || input.attemptCount < 0) {
     return launchFail('Invalid attemptCount.')
   }
   const evidence: RetryEvidence = input
   const { outcome } = input
-  if (outcome === 'journaled') {
-    return resolveLaunchPromptDelivery({ outcome, messageId: input.messageId ?? '', ...evidence })
-  }
-  if (
-    outcome === 'handed-to-terminal' ||
-    outcome === 'not-delivered' ||
-    outcome === 'unconfirmed'
-  ) {
-    return resolveLaunchPromptDelivery({ outcome, ...evidence })
-  }
-  return launchFail(`Unknown launch prompt outcome: ${String(outcome)}`)
+  const resolution =
+    outcome === 'journaled'
+      ? resolveLaunchPromptDelivery({ outcome, messageId: input.messageId ?? '', ...evidence })
+      : outcome === 'handed-to-terminal' || outcome === 'not-delivered' || outcome === 'unconfirmed'
+        ? resolveLaunchPromptDelivery({ outcome, ...evidence })
+        : launchFail(`Unknown launch prompt outcome: ${String(outcome)}`)
+  const reason = input.reason?.trim()
+  return reason !== undefined && reason.length > 0 && !resolution.reason?.trim()
+    ? { ...resolution, reason: input.reason }
+    : resolution
 }
 
 export type TriadStructuredDeliveryInput = {
@@ -194,8 +192,8 @@ export async function deliverTriadInitialTurn(
               outcome: inputs.firstMessage === undefined ? 'not-delivered' : 'unconfirmed',
               ...evidence
             }
-    } catch {
-      input = { outcome: 'unconfirmed', ...evidence }
+    } catch (error) {
+      input = { outcome: 'unconfirmed', reason: errorMessage(error), ...evidence }
     }
   } else {
     const intent: AgentLaunchIntent = {
@@ -232,8 +230,8 @@ export async function deliverTriadInitialTurn(
             ? { outcome: 'journaled', messageId: disposal.messageId, ...evidence }
             : { outcome: disposal.outcome, ...evidence }
       }
-    } catch {
-      input = { outcome: 'unconfirmed', ...evidence }
+    } catch (error) {
+      input = { outcome: 'unconfirmed', reason: errorMessage(error), ...evidence }
     }
   }
   const resolution = safeResolveLaunchDelivery(input)
