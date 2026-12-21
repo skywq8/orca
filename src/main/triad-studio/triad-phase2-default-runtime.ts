@@ -15,7 +15,7 @@ import type { TriadMentionDeliverToTarget } from './triad-mention-dispatcher'
 import { createTriadRuntimeAdapter } from './triad-runtime-adapter'
 import type { TriadThreadStore } from './triad-thread-store'
 
-type TriadPhase2DefaultRuntime = {
+export type TriadPhase2DefaultRuntime = {
   runDagNode: TriadDagNodeRunner
   deliverMentionTarget: TriadMentionDeliverToTarget
   liveBus: TriadLiveSessionBridge
@@ -126,6 +126,10 @@ async function buildDefaultRuntime(
 }
 
 let defaultRuntime: Promise<TriadPhase2DefaultRuntime> | null = null
+
+export function getExistingTriadPhase2DefaultRuntime(): Promise<TriadPhase2DefaultRuntime> | null {
+  return defaultRuntime
+}
 
 export async function createTriadPhase2DefaultRuntime(
   input: TriadPhase2DefaultRuntimeInput

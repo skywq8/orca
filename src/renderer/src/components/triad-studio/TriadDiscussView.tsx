@@ -2,14 +2,7 @@ import { useEffect, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
+import * as DialogUI from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -31,6 +24,7 @@ const MUTED = 'text-2xs text-triad-text-3'
 const H3 = 'text-xs font-medium text-triad-text-1'
 const FEEDBACK = 'text-2xs break-words text-triad-text-2'
 const MSG = 'space-y-1.5 rounded-md border border-triad-border bg-triad-panel-field p-2.5'
+const STREAM = cn(MSG, 'max-h-32 overflow-auto font-mono text-2xs whitespace-pre-wrap')
 
 type ActOptions = {
   on: () => void
@@ -107,18 +101,20 @@ function DeleteThreadDialog(props: DeleteDialogProps): React.JSX.Element {
   )
   const confirm = t('triad.discuss.deleteConfirmCheckbox', 'I understand this cannot be undone.')
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
+    <DialogUI.Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogUI.DialogContent
         surface="security"
         initialFocus="cancel"
         busy={submitting}
         size="compact"
         showCloseButton={false}
       >
-        <DialogHeader>
-          <DialogTitle>{t('triad.discuss.deleteTitle', 'Delete discussion thread?')}</DialogTitle>
-          <DialogDescription>{desc}</DialogDescription>
-        </DialogHeader>
+        <DialogUI.DialogHeader>
+          <DialogUI.DialogTitle>
+            {t('triad.discuss.deleteTitle', 'Delete discussion thread?')}
+          </DialogUI.DialogTitle>
+          <DialogUI.DialogDescription>{desc}</DialogUI.DialogDescription>
+        </DialogUI.DialogHeader>
         <label htmlFor={checkboxId} className="flex items-start gap-2 text-xs text-triad-text-2">
           <Checkbox
             id={checkboxId}
@@ -133,7 +129,7 @@ function DeleteThreadDialog(props: DeleteDialogProps): React.JSX.Element {
             {error}
           </p>
         ) : null}
-        <DialogFooter>
+        <DialogUI.DialogFooter>
           <Button
             type="button"
             variant="ghost"
@@ -151,9 +147,9 @@ function DeleteThreadDialog(props: DeleteDialogProps): React.JSX.Element {
           >
             {t('triad.discuss.deleteConfirm', 'Delete thread')}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogUI.DialogFooter>
+      </DialogUI.DialogContent>
+    </DialogUI.Dialog>
   )
 }
 
@@ -173,6 +169,7 @@ export function TriadDiscussView({
   const threadsOk = useTriadPhase2Store((s) => s.threadsOk)
   const threadsWarning = useTriadPhase2Store((s) => s.threadsWarning)
   const messages = useTriadPhase2Store((s) => s.messages)
+  const threadDeltas = useTriadPhase2Store((s) => s.threadDeltas)
   const error = useTriadPhase2Store((s) => s.error)
   const loadThreads = useTriadPhase2Store((s) => s.loadThreads)
   const createThread = useTriadPhase2Store((s) => s.createThread)
@@ -191,6 +188,7 @@ export function TriadDiscussView({
   const [deleteConfirmed, setDeleteConfirmed] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const setDeleteDialogOpen = (next: boolean): void => {
+    setDeleteError(null)
     setDeleteConfirmed(false)
     setDeleteOpen(next)
   }
@@ -316,6 +314,7 @@ export function TriadDiscussView({
         )
       : null
   const visibleMessages = threadId === null ? [] : messages.filter((m) => m.threadId === threadId)
+  const liveDelta = threadId === null ? undefined : threadDeltas[threadId]
 
   return (
     <section className="space-y-3" data-triad-discuss-view="">
@@ -374,6 +373,7 @@ export function TriadDiscussView({
                   ))}
                 </ul>
               )}
+              {liveDelta ? <pre className={STREAM}>{liveDelta}</pre> : null}
               <div className="space-y-2">
                 <Textarea
                   rows={3}

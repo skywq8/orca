@@ -1,8 +1,21 @@
 import { create } from 'zustand'
 import * as dag from '../../../../shared/triad-studio/triad-dag-contract'
-import * as mentions from '../../../../shared/triad-studio/triad-mention-contract'
+import type * as mentions from '../../../../shared/triad-studio/triad-mention-contract'
 import type * as phase2 from '../../../../shared/triad-studio/triad-phase2-channels'
 import type { TriadGuardResult } from '../../../../shared/triad-studio/triad-types'
+import type { TriadLiveEventFrame } from '../../../../shared/triad-studio/triad-live-events'
+import type { TriadMarkManualNodeCompletedInput } from '../../../../shared/triad-studio/triad-live-bridge-contract'
+import {
+  applyTriadLiveEvent,
+  describeTriadResult,
+  emptyTriadLiveDagSlice,
+  emptyTriadLiveSlice,
+  emptyTriadThreadPayload,
+  triadErrorMessage,
+  triadDesktopOnlyMessage,
+  triadFailure
+} from './triad-live-state'
+import type { TriadLiveSliceState } from './triad-live-state'
 
 export type DagNodeDraft = {
   rowKey: string
@@ -13,6 +26,7 @@ export type DagNodeDraft = {
   dependsOn: string
   gateBefore: boolean
   maxRetries: string
+  worktreePolicy: dag.TriadWorktreePolicy
 }
 
 export type DagTemplateDraft = {
@@ -38,7 +52,8 @@ export function toDagNodeDraft(node: dag.TriadDagNode): DagNodeDraft {
     agent: node.agent ?? '',
     dependsOn: node.dependsOn.join(', '),
     gateBefore: node.gateBefore === true || node.kind === 'gate',
-    maxRetries: String(node.maxRetries ?? 0)
+    maxRetries: String(node.maxRetries ?? 0),
+    worktreePolicy: node.worktreePolicy ?? dag.TRIAD_DEFAULT_WORKTREE_POLICY
   }
 }
 
@@ -63,7 +78,8 @@ export function toDagNode(node: DagNodeDraft): dag.TriadDagNode {
       .map((part) => part.trim())
       .filter((part) => part.length > 0),
     gateBefore: node.kind === 'gate' || node.gateBefore,
-    maxRetries: node.kind === 'agent' && node.maxRetries === '1' ? 1 : 0
+    maxRetries: node.kind === 'agent' && node.maxRetries === '1' ? 1 : 0,
+    worktreePolicy: node.worktreePolicy
   }
 }
 
@@ -86,47 +102,19 @@ export function emptyDagNodeDraft(index: number, label: string): DagNodeDraft {
     agent: '',
     dependsOn: '',
     gateBefore: false,
-    maxRetries: '0'
+    maxRetries: '0',
+    worktreePolicy: dag.TRIAD_DEFAULT_WORKTREE_POLICY
   }
 }
 
-type TriadFailure = { ok: false; code: string; message: string }
-
-function errorMessage(caught: unknown): string {
-  return caught instanceof Error ? caught.message : String(caught)
-}
-
-function failure(caught: unknown): TriadFailure {
-  return { ok: false, code: 'triad_phase2_client_error', message: errorMessage(caught) }
-}
-
-function describeResult(code: string, message: string): string {
-  return `${code}: ${message}`
-}
-
-function emptyThreadPayload(message: string): phase2.TriadThreadListPayload {
-  return {
-    ok: false,
-    threads: [],
-    archiveHint: {
-      shouldSuggestArchive: false,
-      count: 0,
-      softLimit: mentions.TRIAD_THREADS_PROJECT_SOFT_LIMIT
-    },
-    warning: message
-  }
-}
-
-type TriadPhase2State = {
+type TriadPhase2State = TriadLiveSliceState & {
   templates: dag.TriadDagTemplate[]
   dagWarnings: string[]
-  dagStates: phase2.TriadDagNodeRuntimePayload[]
   dagPaused: boolean
   threads: mentions.TriadDiscussionThread[]
   archiveHint: mentions.TriadThreadArchiveHint | null
   threadsOk: boolean
   threadsWarning: string | null
-  messages: mentions.TriadThreadMessage[]
   loading: boolean
   error: string | null
   loadTemplates: () => Promise<void>
@@ -134,6 +122,9 @@ type TriadPhase2State = {
   deleteTemplate: (templateId: string) => Promise<TriadGuardResult>
   runDagStep: (input: phase2.TriadDagRunStepInput) => Promise<phase2.TriadDagRunStepResult>
   resetDagStates: () => void
+  applyLiveEvent: (frame: TriadLiveEventFrame) => void
+  subscribeLiveEvents: () => () => void
+  markManualNodeCompleted: (input: TriadMarkManualNodeCompletedInput) => Promise<TriadGuardResult>
   loadThreads: (projectId: string) => Promise<phase2.TriadThreadListPayload>
   createThread: (
     input: phase2.TriadCreateThreadIpcInput
@@ -146,15 +137,14 @@ type TriadPhase2State = {
 }
 
 export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
+  ...emptyTriadLiveSlice(),
   templates: [],
   dagWarnings: [],
-  dagStates: [],
   dagPaused: false,
   threads: [],
   archiveHint: null,
   threadsOk: true,
   threadsWarning: null,
-  messages: [],
   loading: false,
   error: null,
 
@@ -162,13 +152,9 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
     set({ loading: true, error: null })
     try {
       const result = await window.api.triadPhase2.listDagTemplates()
-      set({
-        templates: result.templates,
-        dagWarnings: result.warnings,
-        loading: false
-      })
+      set({ templates: result.templates, dagWarnings: result.warnings, loading: false })
     } catch (caught) {
-      set({ loading: false, error: errorMessage(caught) })
+      set({ loading: false, error: triadErrorMessage(caught) })
     }
   },
 
@@ -176,7 +162,7 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
     try {
       const result = await window.api.triadPhase2.saveDagTemplate(template)
       if (!result.ok) {
-        set({ error: describeResult(result.code, result.message) })
+        set({ error: describeTriadResult(result.code, result.message) })
         return result
       }
       const saved = result.value
@@ -188,8 +174,8 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
       }))
       return result
     } catch (caught) {
-      set({ error: errorMessage(caught) })
-      return failure(caught)
+      set({ error: triadErrorMessage(caught) })
+      return triadFailure(caught)
     }
   },
 
@@ -197,7 +183,7 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
     try {
       const result = await window.api.triadPhase2.deleteDagTemplate(templateId)
       if (!result.ok) {
-        set({ error: describeResult(result.code, result.message) })
+        set({ error: describeTriadResult(result.code, result.message) })
         return result
       }
       set((state) => ({
@@ -206,28 +192,28 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
       }))
       return result
     } catch (caught) {
-      set({ error: errorMessage(caught) })
-      return failure(caught)
+      set({ error: triadErrorMessage(caught) })
+      return triadFailure(caught)
     }
   },
 
   runDagStep: async (input) => {
     try {
       const result = await window.api.triadPhase2.runDagStep(input)
-      set({
-        dagStates: result.states,
-        dagPaused: result.paused,
-        error: result.ok
-          ? null
-          : describeResult(result.code ?? 'dag_step_failed', result.message ?? 'DAG step failed.')
-      })
+      const error = result.ok
+        ? null
+        : describeTriadResult(
+            result.code ?? 'dag_step_failed',
+            result.message ?? 'DAG step failed.'
+          )
+      set({ dagStates: result.states, dagPaused: result.paused, error })
       return result
     } catch (caught) {
-      set({ error: errorMessage(caught) })
+      set({ error: triadErrorMessage(caught) })
       return {
         ok: false,
         code: 'triad_phase2_client_error',
-        message: errorMessage(caught),
+        message: triadErrorMessage(caught),
         paused: false,
         stalled: false,
         states: input.states ?? []
@@ -235,7 +221,20 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
     }
   },
 
-  resetDagStates: () => set({ dagStates: [], dagPaused: false, error: null }),
+  resetDagStates: () => set({ ...emptyTriadLiveDagSlice(), dagPaused: false, error: null }),
+
+  applyLiveEvent: (frame) => set((state) => applyTriadLiveEvent(state, frame)),
+
+  subscribeLiveEvents: () =>
+    window.api?.triadLive?.onLiveEvent((frame) => get().applyLiveEvent(frame)) ?? (() => {}),
+
+  markManualNodeCompleted: async (input) => {
+    const liveApi = window.api?.triadLive
+    if (liveApi === undefined) {
+      return { ok: false, code: 'desktop_only', message: triadDesktopOnlyMessage() }
+    }
+    return liveApi.markManualNodeCompleted(input)
+  },
 
   loadThreads: async (projectId) => {
     try {
@@ -249,9 +248,9 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
       })
       return result
     } catch (caught) {
-      const message = errorMessage(caught)
+      const message = triadErrorMessage(caught)
       set({ threadsOk: false, threadsWarning: message, threads: [], error: message })
-      return emptyThreadPayload(message)
+      return emptyTriadThreadPayload(message)
     }
   },
 
@@ -259,14 +258,14 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
     try {
       const result = await window.api.triadPhase2.createThread(input)
       if (!result.ok) {
-        set({ error: describeResult(result.code, result.message) })
+        set({ error: describeTriadResult(result.code, result.message) })
         return result
       }
       await get().loadThreads(input.projectId)
       return result
     } catch (caught) {
-      set({ error: errorMessage(caught) })
-      return failure(caught)
+      set({ error: triadErrorMessage(caught) })
+      return triadFailure(caught)
     }
   },
 
@@ -274,14 +273,14 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
     try {
       const result = await window.api.triadPhase2.readThreadMessages(threadId)
       if (!result.ok) {
-        set({ error: describeResult(result.code, result.message) })
+        set({ error: describeTriadResult(result.code, result.message) })
         return result
       }
       set({ messages: result.value, error: null })
       return result
     } catch (caught) {
-      set({ error: errorMessage(caught) })
-      return failure(caught)
+      set({ error: triadErrorMessage(caught) })
+      return triadFailure(caught)
     }
   },
 
@@ -294,7 +293,7 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
       }
       return payload
     } catch (caught) {
-      const message = errorMessage(caught)
+      const message = triadErrorMessage(caught)
       set({ error: message })
       return { mentions: [], dispatches: [], message: null, persistenceError: message }
     }
@@ -304,7 +303,7 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
     try {
       const result = await window.api.triadPhase2.deleteThread(input)
       if (!result.ok) {
-        set({ error: describeResult(result.code, result.message) })
+        set({ error: describeTriadResult(result.code, result.message) })
         return result
       }
       set((state) => ({
@@ -315,8 +314,8 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
       await get().loadThreads(input.projectId)
       return result
     } catch (caught) {
-      set({ error: errorMessage(caught) })
-      return failure(caught)
+      set({ error: triadErrorMessage(caught) })
+      return triadFailure(caught)
     }
   }
 }))

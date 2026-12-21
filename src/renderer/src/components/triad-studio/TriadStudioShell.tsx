@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useTriadPhase2Store } from '@/store/triad-studio/triad-phase2-store'
 import { useTriadStudioStore } from '@/store/triad-studio/triad-studio-store'
 import { TriadArenaStage } from './TriadArenaStage'
 import { TriadConfigDrawer } from './TriadConfigDrawer'
@@ -42,6 +43,7 @@ export default function TriadStudioShell(): React.JSX.Element {
   const error = useTriadStudioStore((s) => s.error)
   const refreshSnapshot = useTriadStudioStore((s) => s.refreshSnapshot)
   const ensureSubscribed = useTriadStudioStore((s) => s.ensureSubscribed)
+  const subscribeLiveEvents = useTriadPhase2Store((s) => s.subscribeLiveEvents)
   const isWide = useMediaQuery(WIDE_QUERY)
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
@@ -55,6 +57,11 @@ export default function TriadStudioShell(): React.JSX.Element {
     void refreshSnapshot()
     return unsubscribe
   }, [ensureSubscribed, refreshSnapshot])
+
+  useEffect(() => {
+    const unsubscribeLive = subscribeLiveEvents()
+    return unsubscribeLive
+  }, [subscribeLiveEvents])
 
   const projects = useMemo(
     () => buildTriadProjectOptions(repos, folderWorkspaces),

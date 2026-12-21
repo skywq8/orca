@@ -149,6 +149,9 @@ export function createTriadLiveSessionBridge(
     if (binding === undefined) {
       return
     }
+    if (binding.kind === 'dag-node') {
+      unbindSession(completion.sessionId)
+    }
     const latest = await deps.readLatestAssistantText(completion.sessionId).catch(() => null)
     const summary = latest === null ? '' : truncateTriadSummary(latest)
     if (binding.kind === 'dag-node') {
@@ -166,7 +169,6 @@ export function createTriadLiveSessionBridge(
         ...(reason !== undefined ? { reason } : {}),
         ...(summary.length > 0 ? { summary } : {})
       })
-      unbindSession(completion.sessionId)
       return
     }
     if (summary.length === 0) {

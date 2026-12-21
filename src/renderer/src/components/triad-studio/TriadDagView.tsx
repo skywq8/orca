@@ -1,9 +1,9 @@
 import { Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import * as SelectUI from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -16,8 +16,7 @@ import {
   type DagTemplateDraft as TemplateDraft
 } from '@/store/triad-studio/triad-phase2-store'
 import * as dag from '../../../../shared/triad-studio/triad-dag-contract'
-import type { TriadDagNodeRuntimePayload } from '../../../../shared/triad-studio/triad-phase2-channels'
-import type { TriadStageStatus } from '../../../../shared/triad-studio/triad-types'
+import { TriadDagLiveStateRow } from './TriadDagLiveStateRow'
 
 const CARD = 'rounded-lg border border-triad-border triad-panel-frost bg-triad-surface/85'
 const ALERT = 'rounded-md border border-triad-border p-2.5 text-2xs break-words text-triad-text-2'
@@ -29,29 +28,7 @@ const MUTED = 'text-2xs text-triad-text-3'
 const H3 = 'text-xs font-medium text-triad-text-1'
 const TEXT_2 = 'text-2xs text-triad-text-2'
 const FEEDBACK = 'text-2xs break-words text-triad-text-2'
-const DANGER_TEXT = 'text-2xs break-words text-triad-danger'
-const STATE_ROW = 'space-y-1.5 rounded-md border triad-panel-frost bg-triad-surface/90 p-2.5'
 const EMPTY = cn(CARD, 'border-dashed p-5 text-center text-xs text-triad-text-2')
-const BORDER_TONE: Record<TriadStageStatus, string> = {
-  pending: 'border-triad-border',
-  running: 'border-triad-beam',
-  awaiting_gate: 'border-triad-beam',
-  completed: 'border-triad-signal',
-  failed: 'border-triad-ember',
-  cancelled: 'border-triad-border'
-}
-
-function statusLabel(t: Translate, status: TriadStageStatus): string {
-  const labels: Record<TriadStageStatus, string> = {
-    pending: t('triad.status.pending', 'Pending'),
-    running: t('triad.status.running', 'Running'),
-    awaiting_gate: t('triad.status.awaitingGate', 'Awaiting approval'),
-    completed: t('triad.status.completed', 'Completed'),
-    failed: t('triad.status.failed', 'Failed'),
-    cancelled: t('triad.status.cancelled', 'Cancelled')
-  }
-  return labels[status]
-}
 
 function withNewNode(current: TemplateDraft, t: Translate): TemplateDraft {
   const index = current.nodes.length
@@ -130,6 +107,11 @@ function NodeEditor({ node, index, ops }: NodeEditorProps): React.JSX.Element {
   const setRetry = (c: boolean): void => patch({ maxRetries: c ? '1' : '0' })
   const setGate = (c: boolean): void => patch({ gateBefore: c })
   const setKind = (c: boolean): void => patch({ kind: c ? 'gate' : 'agent' })
+  const setPolicy = (value: string): void => {
+    if (dag.isTriadWorktreePolicy(value)) {
+      patch({ worktreePolicy: value })
+    }
+  }
   const L = {
     id: t('triad.dag.nodeId', 'Node id'),
     label: t('triad.dag.nodeLabel', 'Label'),
@@ -139,7 +121,8 @@ function NodeEditor({ node, index, ops }: NodeEditorProps): React.JSX.Element {
     remove: t('triad.dag.removeNode', 'Remove node'),
     retry: t('triad.dag.retryOnce', 'Retry once'),
     gateBefore: t('triad.dag.gateBefore', 'Wait for approval before running this node'),
-    gateNode: t('triad.dag.kindGate', 'Gate node')
+    gateNode: t('triad.dag.kindGate', 'Gate node'),
+    policy: t('triad.arena.worktree', 'Worktree')
   }
   return (
     <li className="space-y-2 rounded-md border border-triad-border bg-triad-panel-field p-2.5">
@@ -157,6 +140,20 @@ function NodeEditor({ node, index, ops }: NodeEditorProps): React.JSX.Element {
         <Field v={node.agent} l={L.agent} d={ops.d} set={(v) => patch({ agent: v })} />
         <Field v={node.dependsOn} l={L.deps} d={ops.d} set={(v) => patch({ dependsOn: v })} />
       </div>
+      {agent ? (
+        <SelectUI.Select value={node.worktreePolicy} disabled={ops.d} onValueChange={setPolicy}>
+          <SelectUI.SelectTrigger size="sm" aria-label={L.policy}>
+            <SelectUI.SelectValue placeholder={L.policy} />
+          </SelectUI.SelectTrigger>
+          <SelectUI.SelectContent>
+            {(['isolated', 'shared'] as const).map((policy) => (
+              <SelectUI.SelectItem key={policy} value={policy}>
+                {policy}
+              </SelectUI.SelectItem>
+            ))}
+          </SelectUI.SelectContent>
+        </SelectUI.Select>
+      ) : null}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <CheckRow id={`dag-kind-${key}`} l={L.gateNode} c={!agent} d={ops.d} set={setKind} />
         {agent ? (
@@ -176,33 +173,6 @@ function NodeEditor({ node, index, ops }: NodeEditorProps): React.JSX.Element {
   )
 }
 
-type StateRowProps = {
-  nodeId: string
-  state: TriadDagNodeRuntimePayload | undefined
-  busy: boolean
-  onApprove: () => void
-}
-
-function StateRow({ nodeId, state, busy, onApprove }: StateRowProps): React.JSX.Element {
-  const t = useTranslate()
-  const status: TriadStageStatus = state?.status ?? 'pending'
-  const approve = t('triad.pipeline.approve', 'Approve gate')
-  const delivery = state?.deliveryStatus
-  return (
-    <li className={cn(STATE_ROW, BORDER_TONE[status])}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-mono text-xs break-all text-triad-text-1">{nodeId}</span>
-        <div className="flex items-center gap-1.5">
-          {delivery ? <Badge variant="compactOutline">{delivery}</Badge> : null}
-          <span className={TEXT_2}>{statusLabel(t, status)}</span>
-        </div>
-      </div>
-      {state?.reason ? <p className={DANGER_TEXT}>{state.reason}</p> : null}
-      {status === 'awaiting_gate' ? <Act p={{ d: busy, on: onApprove }}>{approve}</Act> : null}
-    </li>
-  )
-}
-
 export function TriadDagView(): React.JSX.Element {
   const t = useTranslate()
   const templates = useTriadPhase2Store((s) => s.templates)
@@ -215,6 +185,11 @@ export function TriadDagView(): React.JSX.Element {
   const deleteTemplate = useTriadPhase2Store((s) => s.deleteTemplate)
   const runDagStep = useTriadPhase2Store((s) => s.runDagStep)
   const resetDagStates = useTriadPhase2Store((s) => s.resetDagStates)
+  const nodeSummaries = useTriadPhase2Store((s) => s.nodeSummaries)
+  const nodeWorktreeIds = useTriadPhase2Store((s) => s.nodeWorktreeIds)
+  const nodeSessionIds = useTriadPhase2Store((s) => s.nodeSessionIds)
+  const liveDeltas = useTriadPhase2Store((s) => s.liveDeltas)
+  const markManualNodeCompleted = useTriadPhase2Store((s) => s.markManualNodeCompleted)
   const [draft, setDraft] = useState<TemplateDraft | null>(null)
   const [runId, setRunId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -324,9 +299,24 @@ export function TriadDagView(): React.JSX.Element {
   }
 
   const stateById = new Map(dagStates.map((state) => [state.nodeId, state]))
-  const draftNodes = draft?.nodes ?? []
+  const handleMarkCompleted = async (nodeId: string): Promise<void> => {
+    if (runId === null || busy) {
+      return
+    }
+    setBusy(true)
+    const result = await markManualNodeCompleted({
+      runId,
+      nodeId,
+      worktreeId: nodeWorktreeIds[nodeId],
+      operationId: stateById.get(nodeId)?.operationId
+    })
+    setBusy(false)
+    if (!result.ok) {
+      fail(result)
+    }
+  }
   const ops: EditorOps = { d: busy, patch: patchNode, remove: removeNode }
-  const atLimit = draftNodes.length >= dag.TRIAD_DAG_MAX_NODES
+  const atLimit = (draft?.nodes.length ?? 0) >= dag.TRIAD_DAG_MAX_NODES
   const delLabel = t('triad.dag.deleteTemplate', 'Delete template')
   const loadDefaultLabel = t('triad.dag.loadDefault', 'Load default template')
   const pausedHint = t('triad.dag.pausedHint', 'The run is paused until a gate is approved.')
@@ -361,9 +351,7 @@ export function TriadDagView(): React.JSX.Element {
       </header>
       {error ? <p className={ERR}>{error}</p> : null}
       {dagWarnings.length > 0 ? <p className={WARN}>{dagWarnings.join(' · ')}</p> : null}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Act p={{ v: 'outline', s: 'xs', d: busy, on: loadDefault }}>{loadDefaultLabel}</Act>
-      </div>
+      <Act p={{ v: 'outline', s: 'xs', d: busy, on: loadDefault }}>{loadDefaultLabel}</Act>
       {templates.length > 0 ? (
         <div className={cn(CARD, 'space-y-1.5 p-2.5')}>
           <h3 className={H3}>{t('triad.dag.templatesHeading', 'Saved templates')}</h3>
@@ -409,15 +397,24 @@ export function TriadDagView(): React.JSX.Element {
           <div className="space-y-1.5">
             <h3 className={H3}>{t('triad.dag.runHeading', 'Node states')}</h3>
             <ul className="space-y-1.5">
-              {draftNodes.map((node) => (
-                <StateRow
-                  key={`state-${node.id}`}
-                  nodeId={node.id.trim()}
-                  state={stateById.get(node.id.trim())}
-                  busy={busy}
-                  onApprove={() => void handleRunStep([node.id.trim()])}
-                />
-              ))}
+              {draft.nodes.map((node) => {
+                const nodeId = node.id.trim()
+                const sessionId = nodeSessionIds[nodeId]
+                return (
+                  <TriadDagLiveStateRow
+                    key={`state-${node.id}`}
+                    nodeId={nodeId}
+                    state={stateById.get(nodeId)}
+                    summary={nodeSummaries[nodeId]}
+                    liveDelta={sessionId === undefined ? undefined : liveDeltas[sessionId]}
+                    worktreeId={nodeWorktreeIds[nodeId]}
+                    busy={busy}
+                    onApprove={() => void handleRunStep([nodeId])}
+                    onMarkCompleted={() => void handleMarkCompleted(nodeId)}
+                    onOpenInOrca={(id) => void window.api?.triad?.openInOrca({ worktreeId: id })}
+                  />
+                )
+              })}
             </ul>
           </div>
         </div>
