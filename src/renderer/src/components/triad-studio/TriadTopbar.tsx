@@ -10,6 +10,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
+import { TriadLanguageSelect } from './TriadLanguageSelect'
 import { TriadModeSwitch } from './TriadModeSwitch'
 import { TriadQuotaRibbon } from './TriadQuotaRibbon'
 import type { TriadProjectOption } from './triad-studio-selectors'
@@ -84,6 +85,7 @@ export function TriadTopbar({
         >
           {configOpen ? <SlidersHorizontal aria-hidden="true" /> : <Settings2 aria-hidden="true" />}
         </Button>
+        <TriadLanguageSelect />
         <TriadModeSwitch />
         {hasCustomTitleBar ? <div className="window-controls-titlebar-spacer" /> : null}
       </div>

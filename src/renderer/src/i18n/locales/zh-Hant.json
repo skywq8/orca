@@ -36078,5 +36078,206 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 發行版「{{distro}}」未在執行。",
     "startAndRetry": "啟動並重試"
+  },
+  "triad": {
+    "studio": {
+      "errorTitle": "Triad Studio 發生錯誤。",
+      "errorDescription": "請重試 Triad Studio，或結束並返回 Orca 工作區。"
+    },
+    "switch": {
+      "label": "Triad",
+      "exitAria": "結束 Triad 模式",
+      "enterAria": "進入 Triad 模式",
+      "exitTooltip": "結束 Triad 模式（{{shortcut}}）",
+      "enterTooltip": "進入 Triad 模式（{{shortcut}}）"
+    },
+    "shell": {
+      "loading": "正在載入 Triad Studio 狀態…",
+      "desktopOnlyTitle": "僅限桌面版",
+      "desktopOnlyBody": "Triad 模式需要使用 Orca 桌面應用程式來編排本機工作樹與代理程式工作階段。",
+      "errorTitle": "無法載入 Triad Studio",
+      "retry": "重試",
+      "configDiagnosticsTitle": "Triad 設定需要處理",
+      "configLoadFailed": "無法載入已儲存的 Triad 設定；在檔案修復之前，儲存功能已停用。",
+      "viewRuns": "執行",
+      "viewDag": "DAG",
+      "viewDiscuss": "討論"
+    },
+    "web": {
+      "desktopOnly": "Triad 模式需要使用 Orca 桌面應用程式。"
+    },
+    "status": {
+      "pending": "待處理",
+      "running": "執行中",
+      "awaitingGate": "等待核准",
+      "completed": "已完成",
+      "failed": "失敗",
+      "cancelled": "已取消"
+    },
+    "arena": {
+      "slot": "槽位 {{slot}}",
+      "winner": "優勝者",
+      "cleanupEligible": "可清理",
+      "agent": "代理程式",
+      "branch": "分支",
+      "worktree": "工作樹",
+      "status": "狀態",
+      "openInOrca": "在 Orca 中開啟",
+      "pickWinner": "選擇優勝者",
+      "emptyTitle": "未選擇競技場執行",
+      "emptyBody": "選擇一個競技場執行，或從左側面板啟動一個執行，以比較相互競爭的工作樹。",
+      "cleanupLosers": "清理落敗的工作樹",
+      "removedTitle": "已移除的工作樹"
+    },
+    "run": {
+      "modeArena": "競技場",
+      "cancel": "取消執行",
+      "modePipeline": "管線"
+    },
+    "cleanup": {
+      "title": "刪除落敗的工作樹？",
+      "description": "這會將選取的落敗工作樹從磁碟永久刪除，且無法復原。",
+      "runId": "執行：{{runId}}",
+      "confirmCheckbox": "我了解這些工作樹將被永久刪除。",
+      "cancel": "取消",
+      "confirm": "刪除工作樹"
+    },
+    "role": {
+      "coordinator": "協調者",
+      "executor": "執行者",
+      "advisor": "顧問"
+    },
+    "config": {
+      "agentPick": "選擇代理程式",
+      "model": "模型",
+      "effort": "推理強度",
+      "recommended": "已填入建議角色，請檢查並儲存。",
+      "saved": "設定已儲存。",
+      "loading": "正在載入設定…",
+      "title": "設定",
+      "dirty": "未儲存",
+      "reloadDisk": "從磁碟重新載入",
+      "firstRun": "請檢查角色分配，然後儲存並確認以啟用 Triad 模式。",
+      "flowMode": "流程模式",
+      "concurrency": "競技場最大並行數",
+      "advisorPrompt": "顧問提示詞範本",
+      "dotWave": "點陣波浪背景",
+      "applyRecommended": "使用建議角色",
+      "resetDefaults": "還原預設值",
+      "save": "儲存設定",
+      "saveAndConfirm": "儲存並確認"
+    },
+    "flow": {
+      "semiAuto": "半自動",
+      "fullAuto": "全自動"
+    },
+    "pipeline": {
+      "approve": "核准門禁",
+      "emptyTitle": "未選擇管線執行",
+      "emptyBody": "選擇一個執行，或從左側面板啟動管線，以查看其協調者、執行者與顧問階段。",
+      "rolesHeading": "已設定的角色",
+      "emptyGuide": "啟動管線以建立協調者、執行者與顧問階段。",
+      "notPipeline": "此執行為競技場執行；請開啟競技場檢視以查看。"
+    },
+    "quota": {
+      "label": "供應商配額",
+      "itemAria": "{{provider}} 配額：{{detail}}",
+      "refresh": "重新整理配額"
+    },
+    "folderBlocked": "競技場需要 Git 存放庫。",
+    "launcher": {
+      "arena": "啟動競技場",
+      "pipeline": "啟動管線",
+      "title": "啟動",
+      "prompt": "任務提示詞",
+      "promptHint": "描述要執行的任務…",
+      "flow": "流程模式"
+    },
+    "runs": {
+      "title": "執行",
+      "empty": "尚無執行。請從下方啟動管線或競技場。"
+    },
+    "tab": {
+      "pipeline": "管線",
+      "arena": "競技場"
+    },
+    "slot": {
+      "label": "槽位 {{slot}}",
+      "remove": "移除槽位",
+      "agent": "參賽代理程式",
+      "custom": "自訂…",
+      "customId": "代理程式 ID",
+      "add": "新增參賽槽位"
+    },
+    "sheet": {
+      "runsTitle": "執行",
+      "runsDescription": "執行記錄與啟動器",
+      "configTitle": "設定",
+      "configDescription": "Triad 角色、流程與外觀"
+    },
+    "topbar": {
+      "openRuns": "開啟 Triad 執行",
+      "title": "Triad Studio",
+      "projectAria": "Triad 專案",
+      "selectProject": "選擇專案",
+      "kindFolder": "資料夾",
+      "kindGit": "Git",
+      "toggleConfig": "切換 Triad 設定"
+    },
+    "dag": {
+      "nodeId": "節點 ID",
+      "nodeLabel": "標籤",
+      "nodeAgent": "代理程式",
+      "nodeDependsOn": "相依項目（以逗號分隔）",
+      "nodeHeading": "節點 {{index}}",
+      "removeNode": "移除節點",
+      "retryOnce": "重試一次",
+      "gateBefore": "執行此節點前等待核准",
+      "kindGate": "門禁節點",
+      "saved": "DAG 範本已儲存。",
+      "stalled": "部分待處理節點遭到封鎖。",
+      "paused": "執行正在等待核准。",
+      "deleteTemplate": "刪除範本",
+      "loadDefault": "載入預設範本",
+      "pausedHint": "在門禁獲得核准之前，執行會保持暫停。",
+      "templateId": "範本 ID",
+      "templateName": "範本名稱",
+      "maxConcurrency": "最大並行數",
+      "hint": "最多 12 個節點；並行數 1–3。",
+      "empty": "選擇一個已儲存的範本或載入預設範本以編輯其節點。",
+      "addNode": "新增節點",
+      "save": "儲存範本",
+      "runStep": "執行步驟",
+      "resetRun": "重設執行",
+      "templatesHeading": "已儲存的範本",
+      "editorHeading": "編輯範本",
+      "runHeading": "節點狀態",
+      "nodePrompt": "提示詞 / 角色指示",
+      "runGoal": "此 DAG 執行的任務目標",
+      "markCompleted": "標記為已完成"
+    },
+    "discuss": {
+      "deleteDescription": "永久刪除此討論串及其訊息。",
+      "deleteConfirmCheckbox": "我了解此操作無法復原。",
+      "deleteTitle": "刪除討論串？",
+      "cancel": "取消",
+      "deleteConfirm": "刪除討論串",
+      "createInvalid": "請同時輸入討論串 ID 與標題。",
+      "threadsHeading": "討論串",
+      "noThreads": "尚無討論串。",
+      "threadId": "討論串 ID",
+      "threadTitle": "討論串標題",
+      "create": "建立討論串",
+      "createHeading": "新增討論串",
+      "delete": "刪除討論串",
+      "send": "傳送",
+      "message": "訊息（可使用 @代理程式 提及）",
+      "emptyMessages": "此討論串中尚無訊息。",
+      "noProject": "選擇一個專案以開啟討論串。",
+      "dispatchResult": "派送回執",
+      "threadsWarning": "部分討論串資料無法載入。",
+      "persistenceError": "訊息未儲存：{{message}}",
+      "archiveHint": "{{count}} 個討論串（軟上限 {{limit}}）。請考慮封存舊討論串。"
+    }
   }
 }
