@@ -261,19 +261,21 @@ export function TriadArenaStage({ run }: TriadArenaStageProps): React.JSX.Elemen
         ))}
       </div>
       {canCleanup ? (
-        <Button
-          type="button"
-          variant="destructive"
-          size="sm"
-          disabled={busy || cleanupBusy}
-          onClick={() => {
-            setCleanupError(null)
-            setCleanupOpen(true)
-          }}
-        >
-          <ShieldAlert aria-hidden="true" />
-          {t('triad.arena.cleanupLosers', 'Clean up losing worktrees')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            disabled={busy || cleanupBusy}
+            onClick={() => {
+              setCleanupError(null)
+              setCleanupOpen(true)
+            }}
+          >
+            <ShieldAlert aria-hidden="true" />
+            {t('triad.arena.cleanupLosers', 'Clean up losing worktrees')}
+          </Button>
+        </div>
       ) : null}
       {removedIds.length > 0 ? (
         <div

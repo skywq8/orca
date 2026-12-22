@@ -29,6 +29,7 @@ export type TriadLiveSliceState = {
   nodeSessionIds: Record<string, string>
   liveDeltas: Record<string, string>
   threadDeltas: Record<string, string>
+  liveFinishedNodes: Record<string, string>
 }
 
 export type TriadFailure = { ok: false; code: string; message: string }
@@ -66,20 +67,27 @@ export function emptyTriadLiveSlice(): TriadLiveSliceState {
     nodeWorktreeIds: {},
     nodeSessionIds: {},
     liveDeltas: {},
-    threadDeltas: {}
+    threadDeltas: {},
+    liveFinishedNodes: {}
   }
 }
 
 export function emptyTriadLiveDagSlice(): Pick<
   TriadLiveSliceState,
-  'dagStates' | 'nodeSummaries' | 'nodeWorktreeIds' | 'nodeSessionIds' | 'liveDeltas'
+  | 'dagStates'
+  | 'nodeSummaries'
+  | 'nodeWorktreeIds'
+  | 'nodeSessionIds'
+  | 'liveDeltas'
+  | 'liveFinishedNodes'
 > {
   return {
     dagStates: [],
     nodeSummaries: {},
     nodeWorktreeIds: {},
     nodeSessionIds: {},
-    liveDeltas: {}
+    liveDeltas: {},
+    liveFinishedNodes: {}
   }
 }
 
@@ -103,6 +111,40 @@ function withoutKey(record: Record<string, string>, key: string): Record<string,
   return next
 }
 
+function nextFinishedNodes(
+  record: Record<string, string>,
+  frame: TriadLiveDagNodeFrame
+): Record<string, string> {
+  if (frame.status === 'running') {
+    return record[frame.nodeId] === undefined ? record : withoutKey(record, frame.nodeId)
+  }
+  if (frame.status === 'completed' || frame.status === 'failed' || frame.status === 'cancelled') {
+    return { ...record, [frame.nodeId]: frame.operationId ?? 'done' }
+  }
+  return record
+}
+
+export function reconcileDagStepStates(
+  state: Pick<TriadLiveSliceState, 'liveFinishedNodes'>,
+  nextStates: readonly TriadDagNodeRuntimePayload[],
+  expectLiveCompletion: boolean
+): TriadDagNodeRuntimePayload[] {
+  return nextStates.map((next) => {
+    if (
+      !expectLiveCompletion ||
+      next.deliveryStatus !== 'journaled' ||
+      next.status !== 'completed'
+    ) {
+      return next
+    }
+    const doneOp = state.liveFinishedNodes[next.nodeId]
+    const confirmed =
+      doneOp !== undefined &&
+      (next.operationId === undefined || doneOp === 'done' || doneOp === next.operationId)
+    return confirmed ? next : { ...next, status: 'running' }
+  })
+}
+
 function applyDagNodeFrame(
   state: TriadLiveSliceState,
   frame: TriadLiveDagNodeFrame
@@ -115,6 +157,7 @@ function applyDagNodeFrame(
   const next: TriadLiveSliceState = {
     ...state,
     dagStates,
+    liveFinishedNodes: nextFinishedNodes(state.liveFinishedNodes, frame),
     nodeSummaries:
       frame.summary === undefined
         ? state.nodeSummaries

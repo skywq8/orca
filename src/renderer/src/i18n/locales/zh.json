@@ -36159,7 +36159,8 @@
     "role": {
       "coordinator": "协调者",
       "executor": "执行者",
-      "advisor": "顾问"
+      "advisor": "顾问",
+      "unassigned": "未分配"
     },
     "config": {
       "agentPick": "选择智能体",
@@ -36191,7 +36192,9 @@
       "emptyBody": "选择一个运行，或从左侧面板启动流水线，以查看其协调者、执行者和顾问阶段。",
       "rolesHeading": "已配置的角色",
       "emptyGuide": "启动流水线以创建协调者、执行者和顾问阶段。",
-      "notPipeline": "此运行为竞技场运行；请打开竞技场视图查看。"
+      "notPipeline": "此运行为竞技场运行；请打开竞技场视图查看。",
+      "openDag": "打开 DAG 工作台",
+      "openDiscuss": "打开讨论"
     },
     "quota": {
       "label": "提供方额度",
@@ -36268,7 +36271,15 @@
       "runHeading": "节点状态",
       "nodePrompt": "提示词 / 角色说明",
       "runGoal": "此 DAG 运行的任务目标",
-      "markCompleted": "标记为已完成"
+      "markCompleted": "标记为已完成",
+      "autoRun": "自动运行",
+      "pauseAutoRun": "暂停",
+      "autoRunDone": "所有 DAG 波次均已完成。",
+      "autoRunStopped": "自动运行已停止：某个节点失败或被阻塞。",
+      "editNode": "编辑节点",
+      "waveHeading": "波次 {{index}}",
+      "progress": "已完成 {{done}}/{{total}}",
+      "toggleTemplateEditor": "模板设置"
     },
     "discuss": {
       "deleteDescription": "永久删除此对话及其消息。",

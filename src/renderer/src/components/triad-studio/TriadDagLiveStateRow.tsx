@@ -1,3 +1,4 @@
+import { Pencil } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -20,6 +21,14 @@ const BORDER_TONE: Record<TriadStageStatus, string> = {
   failed: 'border-triad-ember',
   cancelled: 'border-triad-border'
 }
+const DOT_TONE: Record<TriadStageStatus, string> = {
+  pending: 'bg-triad-text-3',
+  running: 'bg-triad-beam',
+  awaiting_gate: 'bg-triad-beam',
+  completed: 'bg-triad-signal',
+  failed: 'bg-triad-ember',
+  cancelled: 'bg-triad-text-3'
+}
 
 function statusLabel(t: Translate, status: TriadStageStatus): string {
   const labels: Record<TriadStageStatus, string> = {
@@ -35,6 +44,8 @@ function statusLabel(t: Translate, status: TriadStageStatus): string {
 
 export type TriadDagLiveStateRowProps = {
   nodeId: string
+  label?: string
+  onEdit?: () => void
   state: TriadDagNodeRuntimePayload | undefined
   summary: string | undefined
   liveDelta: string | undefined
@@ -47,6 +58,8 @@ export type TriadDagLiveStateRowProps = {
 
 export function TriadDagLiveStateRow({
   nodeId,
+  label,
+  onEdit,
   state,
   summary,
   liveDelta,
@@ -62,11 +75,38 @@ export function TriadDagLiveStateRow({
   const handingOff = delivery === 'handed-to-terminal' && status === 'running'
   return (
     <li className={cn(STATE_ROW, BORDER_TONE[status])}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-mono text-xs break-all text-triad-text-1">{nodeId}</span>
-        <div className="flex items-center gap-1.5">
-          {delivery ? <Badge variant="compactOutline">{delivery}</Badge> : null}
-          <span className={TEXT_2}>{statusLabel(t, status)}</span>
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          {label ? (
+            <p className="min-w-0 truncate text-xs font-medium text-triad-text-1">{label}</p>
+          ) : null}
+          <span className="min-w-0 truncate font-mono text-xs text-triad-text-1" title={nodeId}>
+            {nodeId}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {delivery ? (
+              <Badge variant="compactOutline" className="whitespace-nowrap">
+                {delivery}
+              </Badge>
+            ) : null}
+            <span className="flex items-center gap-1 whitespace-nowrap">
+              <span className={cn('size-1.5 rounded-full', DOT_TONE[status])} aria-hidden="true" />
+              <span className={TEXT_2}>{statusLabel(t, status)}</span>
+            </span>
+          </div>
+          {onEdit ? (
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              aria-label={t('triad.dag.editNode', 'Edit node')}
+              disabled={busy}
+              onClick={onEdit}
+            >
+              <Pencil aria-hidden="true" />
+            </Button>
+          ) : null}
         </div>
       </div>
       {state?.reason ? <p className={DANGER_TEXT}>{state.reason}</p> : null}

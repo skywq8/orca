@@ -31,6 +31,21 @@ function providerLabel(provider: string): string {
   }
 }
 
+function providerShortCode(provider: string): string {
+  switch (provider) {
+    case 'antigravity':
+      return 'AG'
+    case 'claude':
+      return 'CL'
+    case 'codex':
+      return 'CX'
+    case 'dsh':
+      return 'DS'
+    default:
+      return provider.slice(0, 2).toUpperCase()
+  }
+}
+
 function ringToneClass(status: TriadQuotaBadgeStatus): string {
   switch (status) {
     case 'ok':
@@ -93,6 +108,9 @@ export function TriadQuotaRibbon({ className }: { className?: string }): React.J
                     detail: summary.detail
                   })}
                 >
+                  <span className="text-2xs font-medium text-triad-text-3" aria-hidden="true">
+                    {providerShortCode(summary.provider)}
+                  </span>
                   <svg
                     viewBox="0 0 18 18"
                     className="size-4 shrink-0 -rotate-90"

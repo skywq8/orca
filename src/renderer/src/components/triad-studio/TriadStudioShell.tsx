@@ -201,7 +201,11 @@ export default function TriadStudioShell(): React.JSX.Element {
                       {selectedRun?.mode === 'arena' ? (
                         <TriadArenaStage run={selectedRun} />
                       ) : (
-                        <TriadPipelineStage run={selectedRun} roles={roles} />
+                        <TriadPipelineStage
+                          run={selectedRun}
+                          roles={roles}
+                          onSwitchView={setView}
+                        />
                       )}
                     </TabsContent>
                     <TabsContent value="dag">

@@ -105,10 +105,16 @@ function TriadStageCard({ stage, busy, onApprove }: TriadStageCardProps): React.
 export type TriadPipelineStageProps = {
   run: TriadRunRecord | null
   roles: TriadRoleMap | null
+  onSwitchView?: (view: string) => void
 }
 
-export function TriadPipelineStage({ run, roles }: TriadPipelineStageProps): React.JSX.Element {
+export function TriadPipelineStage({
+  run,
+  roles,
+  onSwitchView
+}: TriadPipelineStageProps): React.JSX.Element {
   const t = useTranslate()
+  const unassigned = t('triad.role.unassigned', 'not assigned')
   const approveGate = useTriadStudioStore((state) => state.approveGate)
   const cancelRun = useTriadStudioStore((state) => state.cancelRun)
   const [busy, setBusy] = useState(false)
@@ -155,37 +161,62 @@ export function TriadPipelineStage({ run, roles }: TriadPipelineStageProps): Rea
   if (!run) {
     return (
       <section className="space-y-4">
-        <div className="rounded-lg border border-dashed border-triad-border triad-panel-frost bg-triad-surface/90 p-6 text-center">
-          <h3 className="text-sm font-medium text-triad-text-1">
-            {t('triad.pipeline.emptyTitle', 'No pipeline run selected')}
-          </h3>
-          <p className="mx-auto mt-1 max-w-md text-xs text-triad-text-2">
-            {t(
-              'triad.pipeline.emptyBody',
-              'Pick a run or start a pipeline from the left panel to see its coordinator, executor, and advisor stages.'
-            )}
-          </p>
-          <p className="mx-auto mt-2 max-w-md text-2xs text-triad-text-3">
-            {t(
-              'triad.pipeline.emptyGuide',
-              'Start a pipeline to create coordinator, executor and advisor stages.'
-            )}
-          </p>
-        </div>
-        {roles ? (
-          <div className="rounded-lg border border-triad-border triad-panel-frost bg-triad-surface/90 p-3">
-            <h4 className="text-xs font-medium text-triad-text-1">
-              {t('triad.pipeline.rolesHeading', 'Configured roles')}
-            </h4>
-            <ul className="mt-2 space-y-1 font-mono text-2xs text-triad-text-2">
-              {ROLE_ORDER.map((role) => (
-                <li key={role} className="truncate">
-                  {formatRoleSummary(role, roles[role])}
-                </li>
-              ))}
-            </ul>
+        <div className="space-y-4 rounded-lg border border-triad-border triad-panel-frost bg-triad-surface/90 p-4">
+          <div className="space-y-1">
+            <h3 className="text-sm font-medium text-triad-text-1">
+              {t('triad.pipeline.emptyTitle', 'No pipeline run selected')}
+            </h3>
+            <p className="mx-auto mt-1 max-w-md text-xs text-triad-text-2">
+              {t(
+                'triad.pipeline.emptyBody',
+                'Pick a run or start a pipeline from the left panel to see its coordinator, executor, and advisor stages.'
+              )}
+            </p>
+            <p className="mx-auto mt-2 max-w-md text-2xs text-triad-text-3">
+              {t(
+                'triad.pipeline.emptyGuide',
+                'Start a pipeline to create coordinator, executor and advisor stages.'
+              )}
+            </p>
           </div>
-        ) : null}
+          <ul
+            aria-label={t('triad.pipeline.rolesHeading', 'Configured roles')}
+            className="grid gap-2 sm:grid-cols-3"
+          >
+            {ROLE_ORDER.map((role) => (
+              <li
+                key={role}
+                className="min-w-0 rounded-md border border-triad-border bg-triad-panel-field p-2.5"
+              >
+                <p className="text-2xs font-medium text-triad-text-1">{roleLabel(t, role)}</p>
+                <p className="mt-1 font-mono text-2xs break-words text-triad-text-2">
+                  {roles
+                    ? formatRoleSummary(role, roles[role], unassigned, roleLabel(t, role))
+                    : `${roleLabel(t, role)} · ${unassigned}`}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              disabled={!onSwitchView}
+              onClick={() => onSwitchView?.('dag')}
+            >
+              {t('triad.pipeline.openDag', 'Open DAG workbench')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!onSwitchView}
+              onClick={() => onSwitchView?.('discuss')}
+            >
+              {t('triad.pipeline.openDiscuss', 'Open Discuss')}
+            </Button>
+          </div>
+        </div>
       </section>
     )
   }
@@ -235,7 +266,7 @@ export function TriadPipelineStage({ run, roles }: TriadPipelineStageProps): Rea
                   </div>
                   {roles ? (
                     <p className="mt-2 truncate font-mono text-2xs text-triad-text-3">
-                      {formatRoleSummary(role, roles[role])}
+                      {formatRoleSummary(role, roles[role], unassigned, roleLabel(t, role))}
                     </p>
                   ) : null}
                 </article>

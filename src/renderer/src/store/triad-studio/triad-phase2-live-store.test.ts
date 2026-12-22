@@ -6,7 +6,13 @@ import type {
   TriadLiveDagNodeFrame,
   TriadLiveThreadReplyFrame
 } from '../../../../shared/triad-studio/triad-live-events'
-import { appendTriadLiveDelta, applyTriadLiveEvent, emptyTriadLiveSlice } from './triad-live-state'
+import type { TriadDagNodeRuntimePayload } from '../../../../shared/triad-studio/triad-phase2-channels'
+import {
+  appendTriadLiveDelta,
+  applyTriadLiveEvent,
+  emptyTriadLiveSlice,
+  reconcileDagStepStates
+} from './triad-live-state'
 import type { TriadLiveSliceState } from './triad-live-state'
 import { toDagNode, toDagNodeDraft } from './triad-phase2-store'
 
@@ -115,6 +121,68 @@ describe('applyTriadLiveEvent for dag nodes', () => {
     state = applyTriadLiveEvent(state, agentOutput({ sessionId: 'session-c', text: 'third' }))
     state = applyTriadLiveEvent(state, dagFrame({ status: 'cancelled', sessionId: 'session-c' }))
     expect(state.liveDeltas).toEqual({})
+  })
+})
+
+function dagState(overrides: Partial<TriadDagNodeRuntimePayload> = {}): TriadDagNodeRuntimePayload {
+  return {
+    nodeId: 'node-a',
+    status: 'completed',
+    attemptCount: 1,
+    deliveryStatus: 'journaled',
+    operationId: 'op-1',
+    ...overrides
+  }
+}
+
+describe('reconcileDagStepStates with live completion frames', () => {
+  it('keeps a journaled completed step running until its terminal frame arrives', () => {
+    const step = dagState()
+    const initialState = emptyTriadLiveSlice()
+    expect(reconcileDagStepStates(initialState, [step], true)).toEqual([
+      { ...step, status: 'running' }
+    ])
+    const finished = applyTriadLiveEvent(
+      initialState,
+      dagFrame({ status: 'completed', operationId: 'op-1' })
+    )
+    expect(finished.liveFinishedNodes).toEqual({ 'node-a': 'op-1' })
+    expect(reconcileDagStepStates(finished, [step], true)).toEqual([step])
+    const noOperation = dagState({ operationId: undefined })
+    expect(reconcileDagStepStates(finished, [noOperation], true)).toEqual([noOperation])
+    expect(
+      reconcileDagStepStates(finished, [dagState({ operationId: 'op-2' })], true)[0]?.status
+    ).toBe('running')
+  })
+
+  it('keeps gate completions and non-live callers immediate', () => {
+    const state = emptyTriadLiveSlice()
+    const gate: TriadDagNodeRuntimePayload = {
+      nodeId: 'gate',
+      status: 'completed',
+      attemptCount: 0
+    }
+    const step = dagState()
+    expect(reconcileDagStepStates(state, [gate], true)).toEqual([gate])
+    expect(reconcileDagStepStates(state, [step], false)).toEqual([step])
+  })
+
+  it('records terminal operations and forgets them when the node runs again', () => {
+    const done = applyTriadLiveEvent(
+      emptyTriadLiveSlice(),
+      dagFrame({ status: 'failed', operationId: 'op-7' })
+    )
+    expect(done.liveFinishedNodes).toEqual({ 'node-a': 'op-7' })
+    const noOperation = applyTriadLiveEvent(
+      emptyTriadLiveSlice(),
+      dagFrame({ status: 'cancelled' })
+    )
+    expect(noOperation.liveFinishedNodes).toEqual({ 'node-a': 'done' })
+    const running = applyTriadLiveEvent(done, dagFrame({ status: 'running' }))
+    expect(running.liveFinishedNodes).toEqual({})
+    expect(
+      reconcileDagStepStates(running, [dagState({ operationId: 'op-7' })], true)[0]?.status
+    ).toBe('running')
   })
 })
 

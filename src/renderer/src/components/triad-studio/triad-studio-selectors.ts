@@ -134,12 +134,17 @@ export function normalizeDetectedAgents(
   return normalized
 }
 
-export function formatRoleSummary(role: TriadRole, assignment: TriadRoleAssignment): string {
+export function formatRoleSummary(
+  role: TriadRole,
+  assignment: TriadRoleAssignment,
+  unassignedLabel = 'not assigned',
+  roleDisplayLabel: string = role
+): string {
   const agent = assignment.agent.trim()
   if (!assignment.enabled || agent.length === 0) {
-    return `${role} · not assigned`
+    return `${roleDisplayLabel} · ${unassignedLabel}`
   }
-  const parts = [role, agent]
+  const parts = [roleDisplayLabel, agent]
   const model = assignment.model?.trim()
   if (model) {
     parts.push(model)

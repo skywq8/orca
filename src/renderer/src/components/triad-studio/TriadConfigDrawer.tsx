@@ -214,7 +214,7 @@ export function TriadConfigDrawer({ detectedAgents }: TriadConfigDrawerProps): R
         ) : null}
       </div>
       <ScrollArea className="min-h-0 flex-1">
-        <div className="space-y-3 p-3">
+        <div className="space-y-3 p-3 pb-5">
           {loadFailed ? (
             <div
               role="alert"
@@ -300,13 +300,18 @@ export function TriadConfigDrawer({ detectedAgents }: TriadConfigDrawerProps): R
               onChange={updateRole}
             />
           ))}
-          <Textarea
-            aria-label={t('triad.config.advisorPrompt', 'Advisor prompt template')}
-            rows={4}
-            value={draft.advisorPromptTemplate}
-            disabled={locked}
-            onChange={changeTemplate}
-          />
+          <div className="space-y-1">
+            <span className="text-2xs text-triad-text-3">
+              {t('triad.config.advisorPrompt', 'Advisor prompt template')}
+            </span>
+            <Textarea
+              aria-label={t('triad.config.advisorPrompt', 'Advisor prompt template')}
+              rows={4}
+              value={draft.advisorPromptTemplate}
+              disabled={locked}
+              onChange={changeTemplate}
+            />
+          </div>
           <div className="flex items-center justify-between gap-2 rounded-md border border-triad-border bg-triad-panel-field p-2.5">
             <span className="text-xs text-triad-text-1">
               {t('triad.config.dotWave', 'Dot wave background')}
@@ -335,8 +340,9 @@ export function TriadConfigDrawer({ detectedAgents }: TriadConfigDrawerProps): R
             {feedback.text}
           </p>
         ) : null}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 gap-2">
           <Button
+            className="w-full whitespace-nowrap"
             size="sm"
             variant="outline"
             disabled={locked}
@@ -347,6 +353,7 @@ export function TriadConfigDrawer({ detectedAgents }: TriadConfigDrawerProps): R
             {t('triad.config.save', 'Save configuration')}
           </Button>
           <Button
+            className="w-full whitespace-nowrap"
             size="sm"
             disabled={locked}
             onClick={() => {

@@ -11,11 +11,12 @@ import {
   emptyTriadLiveDagSlice,
   emptyTriadLiveSlice,
   emptyTriadThreadPayload,
+  reconcileDagStepStates as reconcile,
   triadErrorMessage,
   triadDesktopOnlyMessage,
-  triadFailure
+  triadFailure,
+  type TriadLiveSliceState
 } from './triad-live-state'
-import type { TriadLiveSliceState } from './triad-live-state'
 
 export type DagNodeDraft = {
   rowKey: string
@@ -39,9 +40,7 @@ export type DagTemplateDraft = {
 
 let dagRowKeySeed = 0
 
-function createDagRowKey(): string {
-  return `dag-row-${(dagRowKeySeed += 1)}`
-}
+const createDagRowKey = (): string => `dag-row-${(dagRowKeySeed += 1)}`
 
 export function toDagNodeDraft(node: dag.TriadDagNode): DagNodeDraft {
   return {
@@ -209,7 +208,8 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
             result.code ?? 'dag_step_failed',
             result.message ?? 'DAG step failed.'
           )
-      set({ dagStates: result.states, dagPaused: result.paused, error })
+      const dagStates = reconcile(get(), result.states, window.api?.triadLive !== undefined)
+      set({ dagStates, dagPaused: result.paused, error })
       return result
     } catch (caught) {
       set({ error: triadErrorMessage(caught) })

@@ -36197,7 +36197,8 @@
     "role": {
       "coordinator": "Coordinator",
       "executor": "Executor",
-      "advisor": "Advisor"
+      "advisor": "Advisor",
+      "unassigned": "not assigned"
     },
     "config": {
       "agentPick": "Pick agent",
@@ -36229,7 +36230,9 @@
       "emptyBody": "Pick a run or start a pipeline from the left panel to see its coordinator, executor, and advisor stages.",
       "rolesHeading": "Configured roles",
       "emptyGuide": "Start a pipeline to create coordinator, executor and advisor stages.",
-      "notPipeline": "This run is an arena run; open the Arena view to inspect it."
+      "notPipeline": "This run is an arena run; open the Arena view to inspect it.",
+      "openDag": "Open DAG workbench",
+      "openDiscuss": "Open Discuss"
     },
     "quota": {
       "label": "Provider quota",
@@ -36306,7 +36309,15 @@
       "runHeading": "Node states",
       "nodePrompt": "Prompt / role instructions",
       "runGoal": "Task goal for this DAG run",
-      "markCompleted": "Mark completed"
+      "markCompleted": "Mark completed",
+      "autoRun": "Auto-run",
+      "pauseAutoRun": "Pause",
+      "autoRunDone": "All DAG waves completed.",
+      "autoRunStopped": "Auto-run stopped: a node failed or is blocked.",
+      "editNode": "Edit node",
+      "waveHeading": "Wave {{index}}",
+      "progress": "{{done}}/{{total}} done",
+      "toggleTemplateEditor": "Template settings"
     },
     "discuss": {
       "deleteDescription": "Deletes this thread and its messages permanently.",

@@ -170,5 +170,11 @@ describe('formatRoleSummary', () => {
     expect(formatRoleSummary('executor', { agent: '  ', enabled: true })).toBe(
       'executor · not assigned'
     )
+    expect(formatRoleSummary('advisor', { agent: 'codex', enabled: false }, '未分配')).toBe(
+      'advisor · 未分配'
+    )
+    expect(
+      formatRoleSummary('coordinator', { agent: '  ', enabled: true }, '未分配', '协调者')
+    ).toBe('协调者 · 未分配')
   })
 })

@@ -1,11 +1,10 @@
-import { Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
-  emptyDagNodeDraft as newNodeDraft,
   toDagTemplate as toTemplate,
   toDagTemplateDraft as toDraft,
   useTriadPhase2Store,
@@ -13,47 +12,28 @@ import {
   type DagTemplateDraft as TemplateDraft
 } from '@/store/triad-studio/triad-phase2-store'
 import * as dag from '../../../../shared/triad-studio/triad-dag-contract'
-import { TriadDagLiveStateRow } from './TriadDagLiveStateRow'
-import { Act, Field, TriadDagNodeEditor } from './TriadDagNodeEditor'
+import {
+  autoRunSignature,
+  TriadDagTemplateSettings,
+  withNewNode,
+  withRunGoal
+} from './TriadDagTemplateSettings'
+import { TriadDagTemplatePicker, TriadDagWaveBoard } from './TriadDagWaveBoard'
+import { Act } from './TriadDagNodeEditor'
 import type { EditorOps } from './TriadDagNodeEditor'
+import { computeDagWaves, evaluateDagAutoRun } from './triad-dag-waves'
 
 const CARD = 'rounded-lg border border-triad-border triad-panel-frost bg-triad-surface/85'
 const ALERT = 'rounded-md border border-triad-border p-2.5 text-2xs break-words text-triad-text-2'
 const ERR = cn(ALERT, 'border-triad-ember/60 bg-triad-surface/95 text-triad-danger')
 const WARN = cn(ALERT, 'border-triad-ember/60 bg-triad-surface/95')
 const MUTED = 'text-2xs text-triad-text-3'
-const H3 = 'text-xs font-medium text-triad-text-1'
-const TEXT_2 = 'text-2xs text-triad-text-2'
 const FEEDBACK = 'text-2xs break-words text-triad-text-2'
-const EMPTY = cn(CARD, 'border-dashed p-5 text-center text-xs text-triad-text-2')
-
-function withNewNode(current: TemplateDraft, t: Translate): TemplateDraft {
-  const index = current.nodes.length
-  if (index >= dag.TRIAD_DAG_MAX_NODES) {
-    return current
-  }
-  const label = t('triad.dag.nodeHeading', 'Node {{index}}', { index: index + 1 })
-  return { ...current, nodes: [...current.nodes, newNodeDraft(index, label)] }
-}
-
-function withRunGoal(template: dag.TriadDagTemplate, goal: string): dag.TriadDagTemplate {
-  return {
-    ...template,
-    nodes: template.nodes.map((node) => {
-      if (node.kind !== 'agent' || node.dependsOn.length > 0) {
-        return node
-      }
-      const base = node.promptTemplate?.trim() ?? ''
-      return {
-        ...node,
-        promptTemplate: base.length === 0 ? goal : `${base}\n\nTask:\n${goal}`
-      }
-    })
-  }
-}
 
 export function TriadDagView(): React.JSX.Element {
   const t = useTranslate()
+  const goalLabel = t('triad.dag.runGoal', 'Task goal for this DAG run')
+  const pausedHint = t('triad.dag.pausedHint', 'The run is paused until a gate is approved.')
   const templates = useTriadPhase2Store((s) => s.templates)
   const dagWarnings = useTriadPhase2Store((s) => s.dagWarnings)
   const dagStates = useTriadPhase2Store((s) => s.dagStates)
@@ -64,50 +44,47 @@ export function TriadDagView(): React.JSX.Element {
   const deleteTemplate = useTriadPhase2Store((s) => s.deleteTemplate)
   const runDagStep = useTriadPhase2Store((s) => s.runDagStep)
   const resetDagStates = useTriadPhase2Store((s) => s.resetDagStates)
-  const nodeSummaries = useTriadPhase2Store((s) => s.nodeSummaries)
   const nodeWorktreeIds = useTriadPhase2Store((s) => s.nodeWorktreeIds)
-  const nodeSessionIds = useTriadPhase2Store((s) => s.nodeSessionIds)
-  const liveDeltas = useTriadPhase2Store((s) => s.liveDeltas)
   const markManualNodeCompleted = useTriadPhase2Store((s) => s.markManualNodeCompleted)
   const [draft, setDraft] = useState<TemplateDraft | null>(null)
   const [runId, setRunId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
   const [runGoal, setRunGoal] = useState('')
+  const [editingIndex, setEditingIndex] = useState<number | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [autoRun, setAutoRun] = useState(false)
+  const [lastAutoRunDispatch, setLastAutoRunDispatch] = useState<string | null>(null)
 
-  useEffect(() => {
-    void loadTemplates()
-  }, [loadTemplates])
+  useEffect(() => void loadTemplates(), [loadTemplates])
 
   const modifyDraft = (fn: (d: TemplateDraft) => TemplateDraft): void => {
-    setDraft((current) => (current === null ? current : fn(current)))
+    setLastAutoRunDispatch(null)
+    setAutoRun(false)
+    setDraft((d) => (d === null ? d : fn(d)))
   }
-
-  const patchDraft = (patch: Partial<TemplateDraft>): void => {
-    modifyDraft((current) => ({ ...current, ...patch }))
-  }
-
-  const patchNode = (index: number, patch: Partial<NodeDraft>): void => {
-    modifyDraft((current) => ({
-      ...current,
-      nodes: current.nodes.map((node, pos) => (pos === index ? { ...node, ...patch } : node))
+  const patchDraft = (patch: Partial<TemplateDraft>): void =>
+    modifyDraft((d) => ({ ...d, ...patch }))
+  const patchNode = (index: number, patch: Partial<NodeDraft>): void =>
+    modifyDraft((d) => ({
+      ...d,
+      nodes: d.nodes.map((node, pos) => (pos === index ? { ...node, ...patch } : node))
     }))
-  }
-
-  const addNode = (): void => {
-    modifyDraft((current) => withNewNode(current, t))
-  }
-
-  const removeNode = (index: number): void => {
-    modifyDraft((c) => ({ ...c, nodes: c.nodes.filter((_, pos) => pos !== index) }))
-  }
+  const addNode = (): void => modifyDraft((d) => withNewNode(d, t))
+  const removeNode = (index: number): void =>
+    modifyDraft((d) => ({ ...d, nodes: d.nodes.filter((_, pos) => pos !== index) }))
 
   const beginDraft = (template: dag.TriadDagTemplate): void => {
+    setLastAutoRunDispatch(null)
     setDraft(toDraft(template))
     setRunId(null)
     setFeedback(null)
+    setAutoRun(false)
+    setSettingsOpen(false)
+    setEditingIndex(null)
     resetDagStates()
   }
+  const loadDefault = (): void => beginDraft(dag.createDefaultTriadDagTemplate())
 
   const fail = (result: { code?: string; message?: string }): void => {
     setFeedback(`${result.code ?? 'error'}: ${result.message ?? ''}`)
@@ -121,11 +98,14 @@ export function TriadDagView(): React.JSX.Element {
     if (!checked.ok) {
       return fail(checked)
     }
+    setAutoRun(false)
+    setLastAutoRunDispatch(null)
     setBusy(true)
     const result = await saveTemplate(checked.value.template)
     setBusy(false)
     if (result.ok) {
       setDraft(toDraft(result.value))
+      setEditingIndex(null)
       setFeedback(t('triad.dag.saved', 'DAG template saved.'))
       return
     }
@@ -136,12 +116,15 @@ export function TriadDagView(): React.JSX.Element {
     if (busy) {
       return
     }
+    setAutoRun(false)
+    setLastAutoRunDispatch(null)
     setBusy(true)
     const result = await deleteTemplate(templateId)
     setBusy(false)
     if (result.ok && draft?.id === templateId) {
       setDraft(null)
       setRunId(null)
+      setEditingIndex(null)
       resetDagStates()
     }
     if (!result.ok) {
@@ -172,6 +155,7 @@ export function TriadDagView(): React.JSX.Element {
     setRunId(nextRunId)
     setBusy(false)
     if (!result.ok) {
+      setAutoRun(false)
       fail(result)
     } else if (result.stalled) {
       setFeedback(t('triad.dag.stalled', 'Some pending nodes are blocked.'))
@@ -197,118 +181,160 @@ export function TriadDagView(): React.JSX.Element {
       fail(result)
     }
   }
-  const ops: EditorOps = { d: busy, patch: patchNode, remove: removeNode }
-  const atLimit = (draft?.nodes.length ?? 0) >= dag.TRIAD_DAG_MAX_NODES
-  const delLabel = t('triad.dag.deleteTemplate', 'Delete template')
-  const loadDefaultLabel = t('triad.dag.loadDefault', 'Load default template')
-  const pausedHint = t('triad.dag.pausedHint', 'The run is paused until a gate is approved.')
-  const templateIdLabel = t('triad.dag.templateId', 'Template id')
-  const templateNameLabel = t('triad.dag.templateName', 'Template name')
-  const maxConcLabel = t('triad.dag.maxConcurrency', 'Max concurrency')
-  const hint = t('triad.dag.hint', 'Up to 12 nodes; concurrency 1–3.')
-  const emptyLabel = t(
-    'triad.dag.empty',
-    'Pick a saved template or load the default to edit its nodes.'
-  )
-  const addNodeLabel = t('triad.dag.addNode', 'Add node')
-  const saveLabel = t('triad.dag.save', 'Save template')
-  const runStepLabel = t('triad.dag.runStep', 'Run step')
-  const resetRunLabel = t('triad.dag.resetRun', 'Reset run')
-  const noStates = dagStates.length === 0
-  const runStep = (): void => void handleRunStep([])
-  const loadDefault = (): void => beginDraft(dag.createDefaultTriadDagTemplate())
+  const ops: EditorOps = {
+    d: busy,
+    patch: patchNode,
+    remove: (index) => {
+      removeNode(index)
+      setEditingIndex(null)
+    }
+  }
+  const draftTemplate = draft === null ? null : toTemplate(draft)
+  const waves = draftTemplate === null ? [] : computeDagWaves(draftTemplate.nodes)
+  const doneCount =
+    draftTemplate === null ? 0 : evaluateDagAutoRun(draftTemplate.nodes, dagStates).completedCount
+  const editNode = editingIndex === null ? undefined : draft?.nodes[editingIndex]
+
   const resetRun = (): void => {
+    setLastAutoRunDispatch(null)
+    setAutoRun(false)
     setRunId(null)
     resetDagStates()
     setFeedback(null)
   }
-  const setId = (v: string): void => patchDraft({ id: v })
-  const setName = (v: string): void => patchDraft({ name: v })
-  const setMaxConc = (v: string): void => patchDraft({ maxConcurrency: v })
+  const toggleAutoRun = (): void => {
+    if (draft === null) {
+      return
+    }
+    if (autoRun) {
+      setAutoRun(false)
+      return
+    }
+    setLastAutoRunDispatch(null)
+    setFeedback(null)
+    setAutoRun(true)
+  }
+
+  const advanceAutoRun = useEffectEvent(() => {
+    if (!autoRun || busy || draft === null) {
+      return
+    }
+    const checked = dag.validateTriadDagTemplate(toTemplate(draft))
+    if (!checked.ok) {
+      setAutoRun(false)
+      fail(checked)
+      return
+    }
+    const decision = evaluateDagAutoRun(checked.value.template.nodes, dagStates)
+    if (decision.action === 'wait') {
+      return
+    }
+    if (decision.action === 'advance') {
+      const signature = autoRunSignature(dagStates)
+      if (lastAutoRunDispatch === signature) {
+        return
+      }
+      setLastAutoRunDispatch(signature)
+      void handleRunStep([])
+      return
+    }
+    setAutoRun(false)
+    if (decision.action === 'paused_gate') {
+      setFeedback(pausedHint)
+    } else if (decision.action === 'paused_failed') {
+      setFeedback(t('triad.dag.autoRunStopped', 'Auto-run stopped: a node failed or is blocked.'))
+    } else {
+      setFeedback(t('triad.dag.autoRunDone', 'All DAG waves completed.'))
+    }
+  })
+
+  useEffect(() => void advanceAutoRun(), [autoRun, busy, draft, dagStates])
 
   return (
     <section className="space-y-3" data-triad-dag-view="">
-      <header className={cn(CARD, 'space-y-1 p-3')}>
-        <p className={TEXT_2}>{hint}</p>
-      </header>
-      {error ? <p className={ERR}>{error}</p> : null}
-      {dagWarnings.length > 0 ? <p className={WARN}>{dagWarnings.join(' · ')}</p> : null}
-      <Act p={{ v: 'outline', s: 'xs', d: busy, on: loadDefault }}>{loadDefaultLabel}</Act>
-      {templates.length > 0 ? (
-        <div className={cn(CARD, 'space-y-1.5 p-2.5')}>
-          <h3 className={H3}>{t('triad.dag.templatesHeading', 'Saved templates')}</h3>
-          <ul className="space-y-1.5">
-            {templates.map((template) => {
-              const pick = (): void => beginDraft(template)
-              const remove = (): void => void handleDeleteTemplate(template.id)
-              return (
-                <li key={template.id} className="flex items-center gap-1.5">
-                  <Act p={{ s: 'xs', d: busy, on: pick }}>{template.name}</Act>
-                  <Act p={{ s: 'icon-xs', v: 'ghost', a: delLabel, d: busy, on: remove }}>
-                    <Trash2 aria-hidden="true" />
-                  </Act>
-                </li>
-              )
-            })}
-          </ul>
+      <header className={cn(CARD, 'space-y-2.5 p-3')}>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Act p={{ v: 'outline', s: 'xs', d: busy, on: loadDefault }}>
+            {t('triad.dag.loadDefault', 'Load default template')}
+          </Act>
+          <span className="ml-auto">
+            <Badge variant="compactOutline">
+              {t('triad.dag.progress', '{{done}}/{{total}} done', {
+                done: doneCount,
+                total: draft?.nodes.length ?? 0
+              })}
+            </Badge>
+          </span>
         </div>
-      ) : null}
-      {draft === null ? (
-        <p className={EMPTY}>{emptyLabel}</p>
-      ) : (
-        <div className={cn(CARD, 'space-y-3 p-3')}>
-          <h3 className={H3}>{t('triad.dag.editorHeading', 'Edit template')}</h3>
-          <div className="grid gap-2 sm:grid-cols-3">
-            <Field v={draft.id} l={templateIdLabel} d={busy} set={setId} />
-            <Field v={draft.name} l={templateNameLabel} d={busy} set={setName} />
-            <Field v={draft.maxConcurrency} l={maxConcLabel} d={busy} set={setMaxConc} num />
-          </div>
-          <ul className="space-y-2">
-            {draft.nodes.map((node, index) => (
-              <TriadDagNodeEditor key={node.rowKey} node={node} index={index} ops={ops} />
-            ))}
-          </ul>
+        <p className={FEEDBACK}>{t('triad.dag.hint', 'Up to 12 nodes; concurrency 1–3.')}</p>
+        <TriadDagTemplatePicker
+          templates={templates}
+          activeTemplateId={draft?.id}
+          busy={busy}
+          onPick={beginDraft}
+        />
+        <label className="block space-y-1">
+          <span className={MUTED}>{goalLabel}</span>
           <Textarea
             rows={2}
             value={runGoal}
             disabled={busy}
-            aria-label={t('triad.dag.runGoal', 'Task goal for this DAG run')}
-            placeholder={t('triad.dag.runGoal', 'Task goal for this DAG run')}
+            placeholder={goalLabel}
             onChange={(event) => setRunGoal(event.target.value)}
           />
-          <Act p={{ v: 'outline', d: busy || atLimit, on: addNode }}>{addNodeLabel}</Act>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Act p={{ d: busy, on: () => void handleSave() }}>{saveLabel}</Act>
-            <Act p={{ v: 'outline', d: busy, on: runStep }}>{runStepLabel}</Act>
-            <Act p={{ v: 'ghost', d: busy || noStates, on: resetRun }}>{resetRunLabel}</Act>
-          </div>
-          {feedback ? <p className={FEEDBACK}>{feedback}</p> : null}
-          {dagPaused ? <p className={MUTED}>{pausedHint}</p> : null}
-          <div className="space-y-1.5">
-            <h3 className={H3}>{t('triad.dag.runHeading', 'Node states')}</h3>
-            <ul className="space-y-1.5">
-              {draft.nodes.map((node) => {
-                const nodeId = node.id.trim()
-                const sessionId = nodeSessionIds[nodeId]
-                return (
-                  <TriadDagLiveStateRow
-                    key={`state-${node.id}`}
-                    nodeId={nodeId}
-                    state={stateById.get(nodeId)}
-                    summary={nodeSummaries[nodeId]}
-                    liveDelta={sessionId === undefined ? undefined : liveDeltas[sessionId]}
-                    worktreeId={nodeWorktreeIds[nodeId]}
-                    busy={busy}
-                    onApprove={() => void handleRunStep([nodeId])}
-                    onMarkCompleted={() => void handleMarkCompleted(nodeId)}
-                    onOpenInOrca={(id) => void window.api?.triad?.openInOrca({ worktreeId: id })}
-                  />
-                )
-              })}
-            </ul>
-          </div>
+        </label>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            size="sm"
+            data-triad-dag-autorun=""
+            disabled={draft === null}
+            onClick={toggleAutoRun}
+          >
+            {autoRun ? t('triad.dag.pauseAutoRun', 'Pause') : t('triad.dag.autoRun', 'Auto-run')}
+          </Button>
+          <Act p={{ v: 'outline', d: busy || draft === null, on: () => void handleRunStep([]) }}>
+            {t('triad.dag.runStep', 'Run step')}
+          </Act>
+          <Act p={{ v: 'ghost', d: busy || dagStates.length === 0, on: resetRun }}>
+            {t('triad.dag.resetRun', 'Reset run')}
+          </Act>
         </div>
-      )}
+        {feedback ? <p className={FEEDBACK}>{feedback}</p> : null}
+        {dagPaused ? <p className={MUTED}>{pausedHint}</p> : null}
+      </header>
+      {error ? <p className={ERR}>{error}</p> : null}
+      {dagWarnings.length > 0 ? <p className={WARN}>{dagWarnings.join(' · ')}</p> : null}
+      {draft === null ? (
+        <p className="rounded-lg border border-dashed border-triad-border triad-panel-frost bg-triad-surface/85 p-5 text-center text-xs text-triad-text-2">
+          {t('triad.dag.empty', 'Pick a saved template or load the default to edit its nodes.')}
+        </p>
+      ) : (
+        <>
+          <TriadDagWaveBoard
+            nodes={draft.nodes}
+            waves={waves}
+            busy={busy}
+            editingIndex={editingIndex}
+            editNode={editNode}
+            ops={ops}
+            onEditNode={setEditingIndex}
+            onCloseEditor={() => setEditingIndex(null)}
+            onApprove={(nodeId) => void handleRunStep([nodeId])}
+            onMarkCompleted={(nodeId) => void handleMarkCompleted(nodeId)}
+            onSave={() => void handleSave()}
+          />
+          <TriadDagTemplateSettings
+            draft={draft}
+            busy={busy}
+            open={settingsOpen}
+            onToggle={() => setSettingsOpen((open) => !open)}
+            onPatch={patchDraft}
+            onAddNode={addNode}
+            onSave={() => void handleSave()}
+            onDelete={() => void handleDeleteTemplate(draft.id)}
+          />
+        </>
+      )}{' '}
     </section>
   )
 }

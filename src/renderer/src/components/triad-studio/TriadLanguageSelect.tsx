@@ -54,7 +54,9 @@ export function TriadLanguageSelect(): React.JSX.Element {
         data-triad-language-select=""
       >
         <Languages className="size-3.5 shrink-0" aria-hidden="true" />
-        <SelectValue />
+        <span className="hidden sm:inline">
+          <SelectValue />
+        </span>
       </SelectTrigger>
       <SelectContent position="popper" align="end">
         {options.map((option) => (

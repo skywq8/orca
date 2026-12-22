@@ -33,6 +33,15 @@ const CARD_CLASS =
   'rounded-md border border-triad-border bg-triad-panel-field p-2 text-2xs text-triad-text-2'
 const ERROR_CLASS = 'text-2xs break-words text-triad-danger'
 
+function roleLabel(t: Translate, role: TriadRole): string {
+  const labels: Record<TriadRole, string> = {
+    coordinator: t('triad.role.coordinator', 'Coordinator'),
+    executor: t('triad.role.executor', 'Executor'),
+    advisor: t('triad.role.advisor', 'Advisor')
+  }
+  return labels[role]
+}
+
 function statusLabel(t: Translate, status: TriadStageStatus): string {
   const labels: Record<TriadStageStatus, string> = {
     pending: t('triad.status.pending', 'Pending'),
@@ -136,7 +145,14 @@ export function TriadRunSidebar(props: TriadRunSidebarProps): React.JSX.Element 
       ? t('triad.flow.fullAuto', 'Full auto')
       : t('triad.flow.semiAuto', 'Semi auto')
   const roleLine = roles
-    ? ROLE_ORDER.map((role) => formatRoleSummary(role, roles[role])).join(' · ')
+    ? ROLE_ORDER.map((role) =>
+        formatRoleSummary(
+          role,
+          roles[role],
+          t('triad.role.unassigned', 'not assigned'),
+          roleLabel(t, role)
+        )
+      ).join(' · ')
     : ''
   const primaryLabel = arenaMode
     ? t('triad.launcher.arena', 'Start arena')

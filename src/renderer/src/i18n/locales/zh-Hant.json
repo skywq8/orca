@@ -36145,7 +36145,8 @@
     "role": {
       "coordinator": "協調者",
       "executor": "執行者",
-      "advisor": "顧問"
+      "advisor": "顧問",
+      "unassigned": "未指派"
     },
     "config": {
       "agentPick": "選擇代理程式",
@@ -36177,7 +36178,9 @@
       "emptyBody": "選擇一個執行，或從左側面板啟動管線，以查看其協調者、執行者與顧問階段。",
       "rolesHeading": "已設定的角色",
       "emptyGuide": "啟動管線以建立協調者、執行者與顧問階段。",
-      "notPipeline": "此執行為競技場執行；請開啟競技場檢視以查看。"
+      "notPipeline": "此執行為競技場執行；請開啟競技場檢視以查看。",
+      "openDag": "開啟 DAG 工作台",
+      "openDiscuss": "開啟討論"
     },
     "quota": {
       "label": "供應商配額",
@@ -36254,7 +36257,15 @@
       "runHeading": "節點狀態",
       "nodePrompt": "提示詞 / 角色指示",
       "runGoal": "此 DAG 執行的任務目標",
-      "markCompleted": "標記為已完成"
+      "markCompleted": "標記為已完成",
+      "autoRun": "自動執行",
+      "pauseAutoRun": "暫停",
+      "autoRunDone": "所有 DAG 波次均已完成。",
+      "autoRunStopped": "自動執行已停止：節點失敗或遭到封鎖。",
+      "editNode": "編輯節點",
+      "waveHeading": "波次 {{index}}",
+      "progress": "已完成 {{done}}/{{total}}",
+      "toggleTemplateEditor": "範本設定"
     },
     "discuss": {
       "deleteDescription": "永久刪除此討論串及其訊息。",
