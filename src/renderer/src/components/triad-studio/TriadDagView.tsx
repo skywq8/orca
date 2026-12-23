@@ -251,7 +251,7 @@ export function TriadDagView(): React.JSX.Element {
   useEffect(() => void advanceAutoRun(), [autoRun, busy, draft, dagStates])
 
   return (
-    <section className="space-y-3" data-triad-dag-view="">
+    <section className="min-w-0 space-y-3" data-triad-dag-view="">
       <header className={cn(CARD, 'space-y-2.5 p-3')}>
         <div className="flex flex-wrap items-center gap-1.5">
           <Act p={{ v: 'outline', s: 'xs', d: busy, on: loadDefault }}>

@@ -80,6 +80,12 @@ describe('truncateTriadSummary', () => {
     expect(Array.from(truncateTriadSummary('😀😀😀', 2))).toHaveLength(2)
   })
 
+  it('keeps exactly maxChars emoji instead of truncating by UTF-16 length', () => {
+    const emoji = '😀'.repeat(4)
+    expect(emoji.length).toBe(8)
+    expect(truncateTriadSummary(emoji, 4)).toBe(emoji)
+  })
+
   it('falls back to the default limit for invalid maxChars', () => {
     const long = 'x'.repeat(TRIAD_LIVE_SUMMARY_MAX_CHARS + 1)
     const truncated = `${'x'.repeat(TRIAD_LIVE_SUMMARY_MAX_CHARS - 1)}…`

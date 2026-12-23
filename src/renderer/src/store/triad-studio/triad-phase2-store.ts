@@ -209,7 +209,7 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
             result.message ?? 'DAG step failed.'
           )
       const dagStates = reconcile(get(), result.states, window.api?.triadLive !== undefined)
-      set({ dagStates, dagPaused: result.paused, error })
+      set({ dagStates, dagPaused: result.paused, activeDagRunId: input.runId, error })
       return result
     } catch (caught) {
       set({ error: triadErrorMessage(caught) })

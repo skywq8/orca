@@ -43,17 +43,17 @@ export function TriadDagWaveBoard(props: TriadDagWaveBoardProps): React.JSX.Elem
 
   return (
     <>
-      <div className="space-y-2">
+      <div className="min-w-0 space-y-2">
         <h3 className={H3}>{t('triad.dag.runHeading', 'Node states')}</h3>
         <div className="flex flex-col gap-3 overflow-x-auto scrollbar-sleek md:flex-row md:items-start">
           {waves.map((wave, waveIndex) => (
             <Fragment key={wave.waveIndex}>
               {waveIndex > 0 ? (
                 <div className="hidden shrink-0 self-center text-triad-text-3 md:flex">
-                  <ArrowRight aria-hidden="true" />
+                  <ArrowRight aria-hidden="true" className="size-4" />
                 </div>
               ) : null}
-              <div className={cn(CARD, 'min-w-64 flex-1 space-y-2 p-2.5')}>
+              <div className={cn(CARD, 'min-w-56 flex-1 space-y-2 p-2.5')}>
                 <h4 className={H3}>
                   {t('triad.dag.waveHeading', 'Wave {{index}}', { index: wave.waveIndex + 1 })}
                 </h4>

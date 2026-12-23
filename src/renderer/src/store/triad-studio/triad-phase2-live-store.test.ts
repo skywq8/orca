@@ -122,6 +122,14 @@ describe('applyTriadLiveEvent for dag nodes', () => {
     state = applyTriadLiveEvent(state, dagFrame({ status: 'cancelled', sessionId: 'session-c' }))
     expect(state.liveDeltas).toEqual({})
   })
+
+  it('ignores dag-node-updated frames from another active run', () => {
+    const active: TriadLiveSliceState = { ...emptyTriadLiveSlice(), activeDagRunId: 'run-b' }
+    expect(applyTriadLiveEvent(active, dagFrame({ runId: 'run-a', summary: 'stale' }))).toBe(active)
+    const accepted = applyTriadLiveEvent(active, dagFrame({ runId: 'run-b', summary: 'fresh' }))
+    expect(accepted.nodeSummaries).toEqual({ 'node-a': 'fresh' })
+    expect(accepted.dagStates.map((item) => item.nodeId)).toEqual(['node-a'])
+  })
 })
 
 function dagState(overrides: Partial<TriadDagNodeRuntimePayload> = {}): TriadDagNodeRuntimePayload {

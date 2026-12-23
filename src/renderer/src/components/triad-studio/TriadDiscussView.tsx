@@ -15,6 +15,8 @@ import type {
 } from '../../../../shared/triad-studio/triad-mention-contract'
 import type { TriadSendThreadMentionPayload } from '../../../../shared/triad-studio/triad-phase2-channels'
 import type { TriadProjectOption } from './triad-studio-selectors'
+// Why alias: relative sibling scanning would protect this helper's copy with the delete dialog.
+import { TriadDiscussMentionBar } from '@/components/triad-studio/TriadDiscussMentionBar'
 
 const CARD = 'rounded-lg border border-triad-border triad-panel-frost bg-triad-surface/85'
 const ALERT = 'rounded-md border border-triad-border p-2.5 text-2xs break-words text-triad-text-2'
@@ -153,15 +155,12 @@ function DeleteThreadDialog(props: DeleteDialogProps): React.JSX.Element {
   )
 }
 
-type TriadDiscussViewProps = {
+type Props = {
   selectedProject: TriadProjectOption | null
   detectedAgents: readonly string[]
 }
 
-export function TriadDiscussView({
-  selectedProject,
-  detectedAgents
-}: TriadDiscussViewProps): React.JSX.Element {
+export function TriadDiscussView({ selectedProject, detectedAgents }: Props): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const threads = useTriadPhase2Store((s) => s.threads)
@@ -192,6 +191,7 @@ export function TriadDiscussView({
     setDeleteConfirmed(false)
     setDeleteOpen(next)
   }
+  const insertMention = (agent: string): void => setContent((c) => `${c.trimEnd()} @${agent} `)
 
   const projectId = selectedProject?.id ?? null
   useEffect(() => {
@@ -315,6 +315,7 @@ export function TriadDiscussView({
       : null
   const visibleMessages = threadId === null ? [] : messages.filter((m) => m.threadId === threadId)
   const liveDelta = threadId === null ? undefined : threadDeltas[threadId]
+  const mentionProps = { detectedAgents, draft: content, disabled: busy, onInsert: insertMention }
 
   return (
     <section className="space-y-3" data-triad-discuss-view="">
@@ -375,6 +376,7 @@ export function TriadDiscussView({
               )}
               {liveDelta ? <pre className={STREAM}>{liveDelta}</pre> : null}
               <div className="space-y-2">
+                <TriadDiscussMentionBar {...mentionProps} />
                 <Textarea
                   rows={3}
                   value={content}

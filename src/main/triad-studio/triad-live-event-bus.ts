@@ -11,6 +11,7 @@ import {
   type TriadUpstreamNodeSummary
 } from '../../shared/triad-studio/triad-live-events'
 import type { TriadThreadMessage } from '../../shared/triad-studio/triad-mention-contract'
+import { toSafeReplyMessageId } from './triad-host-operation-id'
 import type { TriadThreadStore } from './triad-thread-store'
 
 export type TriadDagSessionBinding = {
@@ -175,7 +176,7 @@ export function createTriadLiveSessionBridge(
       return
     }
     const message: TriadThreadMessage = {
-      id: `reply-${completion.turnId}`,
+      id: toSafeReplyMessageId(completion.turnId),
       threadId: binding.threadId,
       role: 'agent',
       author: binding.agent,
@@ -186,6 +187,10 @@ export function createTriadLiveSessionBridge(
     }
     const appended = await deps.threadStore.appendMessage(message).catch(() => null)
     if (appended === null || !appended.ok) {
+      console.warn(
+        '[triad-live] thread reply drop:',
+        appended === null ? 'append_failed' : appended.code
+      )
       return
     }
     publishFrame({

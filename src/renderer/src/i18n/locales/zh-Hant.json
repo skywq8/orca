@@ -36288,7 +36288,9 @@
       "dispatchResult": "派送回執",
       "threadsWarning": "部分討論串資料無法載入。",
       "persistenceError": "訊息未儲存：{{message}}",
-      "archiveHint": "{{count}} 個討論串（軟上限 {{limit}}）。請考慮封存舊討論串。"
+      "archiveHint": "{{count}} 個討論串（軟上限 {{limit}}）。請考慮封存舊討論串。",
+      "mentionHint": "點擊插入 @代理程式",
+      "unknownMentions": "未偵測到且不會派送：{{agents}}"
     }
   }
 }

@@ -184,15 +184,14 @@ export function truncateTriadSummary(
     return ''
   }
   const limit = Number.isFinite(maxChars) && maxChars > 0 ? maxChars : TRIAD_LIVE_SUMMARY_MAX_CHARS
-  if (trimmed.length <= limit) {
+  const chars = Array.from(trimmed)
+  if (chars.length <= limit) {
     return trimmed
   }
   if (limit === 1) {
     return '…'
   }
-  return `${Array.from(trimmed)
-    .slice(0, limit - 1)
-    .join('')}…`
+  return `${chars.slice(0, limit - 1).join('')}…`
 }
 
 export function buildDownstreamDagPrompt(params: {

@@ -36302,7 +36302,9 @@
       "dispatchResult": "派发回执",
       "threadsWarning": "部分对话数据无法加载。",
       "persistenceError": "消息未保存：{{message}}",
-      "archiveHint": "{{count}} 个对话（软上限 {{limit}}）。请考虑归档旧对话。"
+      "archiveHint": "{{count}} 个对话（软上限 {{limit}}）。请考虑归档旧对话。",
+      "mentionHint": "点击插入 @智能体",
+      "unknownMentions": "未检测到且不会派发：{{agents}}"
     }
   }
 }

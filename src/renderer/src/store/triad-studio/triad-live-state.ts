@@ -30,6 +30,7 @@ export type TriadLiveSliceState = {
   liveDeltas: Record<string, string>
   threadDeltas: Record<string, string>
   liveFinishedNodes: Record<string, string>
+  activeDagRunId: string | null
 }
 
 export type TriadFailure = { ok: false; code: string; message: string }
@@ -68,7 +69,8 @@ export function emptyTriadLiveSlice(): TriadLiveSliceState {
     nodeSessionIds: {},
     liveDeltas: {},
     threadDeltas: {},
-    liveFinishedNodes: {}
+    liveFinishedNodes: {},
+    activeDagRunId: null
   }
 }
 
@@ -80,6 +82,7 @@ export function emptyTriadLiveDagSlice(): Pick<
   | 'nodeSessionIds'
   | 'liveDeltas'
   | 'liveFinishedNodes'
+  | 'activeDagRunId'
 > {
   return {
     dagStates: [],
@@ -87,7 +90,8 @@ export function emptyTriadLiveDagSlice(): Pick<
     nodeWorktreeIds: {},
     nodeSessionIds: {},
     liveDeltas: {},
-    liveFinishedNodes: {}
+    liveFinishedNodes: {},
+    activeDagRunId: null
   }
 }
 
@@ -149,6 +153,9 @@ function applyDagNodeFrame(
   state: TriadLiveSliceState,
   frame: TriadLiveDagNodeFrame
 ): TriadLiveSliceState {
+  if (state.activeDagRunId !== null && frame.runId !== state.activeDagRunId) {
+    return state
+  }
   const projected = projectDagNodeRuntimeFromLiveFrame(frame)
   const known = state.dagStates.some((item) => item.nodeId === projected.nodeId)
   const dagStates = known

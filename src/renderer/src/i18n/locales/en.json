@@ -36340,7 +36340,9 @@
       "dispatchResult": "Dispatch receipts",
       "threadsWarning": "Some thread data could not be loaded.",
       "persistenceError": "Message not saved: {{message}}",
-      "archiveHint": "{{count}} threads (soft limit {{limit}}). Consider archiving old ones."
+      "archiveHint": "{{count}} threads (soft limit {{limit}}). Consider archiving old ones.",
+      "mentionHint": "Insert @agent",
+      "unknownMentions": "Not detected and won't be dispatched: {{agents}}"
     }
   }
 }

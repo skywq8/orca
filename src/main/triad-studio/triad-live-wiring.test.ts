@@ -42,9 +42,9 @@ function fakeHost() {
 }
 
 // oxfmt-ignore
-function turn(sid: string, outcome: Outcome, text?: string): Turn {
+function turn(sid: string, outcome: Outcome, text?: string, turnId = `turn-${sid}`): Turn {
   const failure = text === undefined ? undefined : { kind: 'providerResponseFailed' as const, detail: { text, audience: 'person' as const } }
-  return { type: 'completion', completion: { scope, sessionId: sid, turnId: `turn-${sid}`, outcome, completedAt: 2000, ...(failure === undefined ? {} : { failure }) } }
+  return { type: 'completion', completion: { scope, sessionId: sid, turnId, outcome, completedAt: 2000, ...(failure === undefined ? {} : { failure }) } }
 }
 
 // oxfmt-ignore
@@ -286,6 +286,58 @@ describe('Triad live wiring', () => {
     expect(bridge.getNodeSummary('run-8', 'hand')).toBe('manual summary')
     // oxfmt-ignore
     expect(frames.at(-1)).toMatchObject({ kind: 'dag-node-updated', runId: 'run-8', nodeId: 'hand', status: 'completed', deliveryStatus: 'handed-to-terminal', summary: 'manual summary' })
+  })
+
+  it('persists and emits a thread reply when the native turn id contains a colon', async () => {
+    const store = createTriadThreadStore(await tempDir())
+    await store.createThread({ id: 'thread-1', projectId: 'p-1', title: 'T', now: 1000 })
+    await store.appendMessage({
+      id: 'msg-1',
+      threadId: 'thread-1',
+      role: 'user',
+      author: 'wq',
+      content: '@claude review',
+      mentions: ['claude'],
+      dispatches: [],
+      createdAt: 1100
+    })
+    const host = fakeHost()
+    const { bridge, frames } = mkBridge({
+      host: host.host,
+      replies: { 'sess-1': 'assistant reply' },
+      store
+    })
+    const runtime = mkRuntime(bridge, {
+      resolveThreadProjectId: async () => 'p-1',
+      threadStore: store
+    })
+    bridge.start()
+    const request = {
+      threadId: 'thread-1',
+      messageId: 'msg-1',
+      targetAgent: 'claude',
+      operationId: 'op-colon'
+    }
+    expect((await runtime.deliverMentionTarget(request)).status).toBe('journaled')
+    host.subs[0]?.emit(turn('sess-1', 'success', undefined, 'path:0000000000000001'))
+    await vi.waitFor(() => {
+      expect(frames.some((frame) => frame.kind === 'thread-reply-appended')).toBe(true)
+    })
+    const replies = frames.filter((frame) => frame.kind === 'thread-reply-appended')
+    expect(replies).toHaveLength(1)
+    expect(replies[0]).toMatchObject({
+      threadId: 'thread-1',
+      message: {
+        id: 'reply-77cdd1be7992ae9e47ea0889',
+        role: 'agent',
+        content: 'assistant reply'
+      }
+    })
+    const read = await store.readMessages('thread-1')
+    expect(read.ok && read.value.map((message) => [message.role, message.content])).toEqual([
+      ['user', '@claude review'],
+      ['agent', 'assistant reply']
+    ])
   })
 
   it('passes dispatched mention content to the first structured session', async () => {
