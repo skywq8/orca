@@ -9,14 +9,14 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useTriadPhase2Store } from '@/store/triad-studio/triad-phase2-store'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
-import type {
-  TriadDiscussionThread,
-  TriadThreadMessage
+import {
+  appendMentionToDraft,
+  type TriadDiscussionThread,
+  type TriadThreadMessage
 } from '../../../../shared/triad-studio/triad-mention-contract'
 import type { TriadSendThreadMentionPayload } from '../../../../shared/triad-studio/triad-phase2-channels'
 import type { TriadProjectOption } from './triad-studio-selectors'
-// Why alias: relative sibling scanning would protect this helper's copy with the delete dialog.
-import { TriadDiscussMentionBar } from '@/components/triad-studio/TriadDiscussMentionBar'
+import { TriadDiscussMentionBar } from './TriadDiscussMentionBar'
 
 const CARD = 'rounded-lg border border-triad-border triad-panel-frost bg-triad-surface/85'
 const ALERT = 'rounded-md border border-triad-border p-2.5 text-2xs break-words text-triad-text-2'
@@ -191,7 +191,7 @@ export function TriadDiscussView({ selectedProject, detectedAgents }: Props): Re
     setDeleteConfirmed(false)
     setDeleteOpen(next)
   }
-  const insertMention = (agent: string): void => setContent((c) => `${c.trimEnd()} @${agent} `)
+  const insertMention = (agent: string): void => setContent((c) => appendMentionToDraft(c, agent))
 
   const projectId = selectedProject?.id ?? null
   useEffect(() => {

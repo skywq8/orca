@@ -19,6 +19,7 @@ import { WorkspaceCleanupRunCard } from '../../components/workspace-cleanup/remo
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { OverlayBoundary } from './app-root-surface-boundaries'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useTriadStudioStore } from '@/store/triad-studio/triad-studio-store'
 
 const AgentCliUpdateCard = lazy(() =>
   import('../../components/agent-cli-update/AgentCliUpdateCard').then((module) => ({
@@ -115,7 +116,8 @@ export function AppNotificationCards({
   onChatUiHereCornerCardClose: () => void
   /** Undefined until onboarding state loads; null while onboarding is still open. */
   onboardingClosedAt: number | null | undefined
-}): JSX.Element {
+}): JSX.Element | null {
+  const triadModeOpen = useTriadStudioStore((s) => s.triadModeOpen)
   const mainWindow = isMainWindow()
   const autoUpdate = useAgentCliAutoUpdateCard(typeof onboardingClosedAt === 'number')
   const statusBarVisible = useAppStoreKey('statusBarVisible')
@@ -137,6 +139,10 @@ export function AppNotificationCards({
       <AppRailIntroHost stacked={stackIntro} />
     </OverlayBoundary>
   ) : null
+
+  if (triadModeOpen) {
+    return null
+  }
 
   return (
     <>

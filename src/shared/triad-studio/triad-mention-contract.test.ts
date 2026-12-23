@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  appendMentionToDraft,
   buildParallelMentionDispatches,
+  extractUnknownTriadMentions,
   parseTriadMentions,
   shouldSuggestThreadArchive,
   validateTriadDeleteThreadInput
@@ -55,6 +57,37 @@ describe('parseTriadMentions', () => {
 
     const repeated = '@claude '.repeat(20)
     expect(mentionValue(parseTriadMentions(repeated, knownAgents))).toEqual(['Claude'])
+  })
+})
+
+describe('extractUnknownTriadMentions', () => {
+  it('matches known agents case-insensitively and ignores emails and repeated tokens', () => {
+    expect(
+      extractUnknownTriadMentions('@Claude hi @Ghost @ghost @ALIEN mail foo@Codex.com', knownAgents)
+    ).toEqual(['Ghost', 'ALIEN'])
+    expect(extractUnknownTriadMentions('foo@ghost.com @codex', knownAgents)).toEqual([])
+  })
+
+  it('preserves first-seen order for unknown mentions', () => {
+    expect(extractUnknownTriadMentions('@zeta @Alpha @ZETA @alpha @beta', [])).toEqual([
+      'zeta',
+      'Alpha',
+      'beta'
+    ])
+  })
+})
+
+describe('appendMentionToDraft', () => {
+  it('appends without a leading space for empty or whitespace drafts', () => {
+    expect(appendMentionToDraft('', 'claude')).toBe('@claude ')
+    expect(appendMentionToDraft('  \n\t', 'claude')).toBe('@claude ')
+  })
+
+  it('separates from existing content and returns the draft for an empty agent', () => {
+    expect(appendMentionToDraft('hello', 'claude')).toBe('hello @claude ')
+    expect(appendMentionToDraft('hello  \n', 'claude')).toBe('hello @claude ')
+    expect(appendMentionToDraft('hello', '')).toBe('hello')
+    expect(appendMentionToDraft('hello', '   ')).toBe('hello')
   })
 })
 

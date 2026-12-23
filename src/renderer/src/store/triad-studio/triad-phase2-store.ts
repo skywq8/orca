@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import * as dag from '../../../../shared/triad-studio/triad-dag-contract'
+import type * as dag from '../../../../shared/triad-studio/triad-dag-contract'
 import type * as mentions from '../../../../shared/triad-studio/triad-mention-contract'
 import type * as phase2 from '../../../../shared/triad-studio/triad-phase2-channels'
 import type { TriadGuardResult } from '../../../../shared/triad-studio/triad-types'
@@ -18,96 +18,16 @@ import {
   type TriadLiveSliceState
 } from './triad-live-state'
 
-export type DagNodeDraft = {
-  rowKey: string
-  id: string
-  label: string
-  kind: dag.TriadDagNodeKind
-  agent: string
-  dependsOn: string
-  promptTemplate: string
-  gateBefore: boolean
-  maxRetries: string
-  worktreePolicy: dag.TriadWorktreePolicy
-}
-
-export type DagTemplateDraft = {
-  id: string
-  name: string
-  maxConcurrency: string
-  nodes: DagNodeDraft[]
-}
-
-let dagRowKeySeed = 0
-
-const createDagRowKey = (): string => `dag-row-${(dagRowKeySeed += 1)}`
-
-export function toDagNodeDraft(node: dag.TriadDagNode): DagNodeDraft {
-  return {
-    rowKey: createDagRowKey(),
-    id: node.id,
-    label: node.label,
-    kind: node.kind,
-    agent: node.agent ?? '',
-    dependsOn: node.dependsOn.join(', '),
-    promptTemplate: node.promptTemplate ?? '',
-    gateBefore: node.gateBefore === true || node.kind === 'gate',
-    maxRetries: String(node.maxRetries ?? 0),
-    worktreePolicy: node.worktreePolicy ?? dag.TRIAD_DEFAULT_WORKTREE_POLICY
-  }
-}
-
-export function toDagTemplateDraft(template: dag.TriadDagTemplate): DagTemplateDraft {
-  return {
-    id: template.id,
-    name: template.name,
-    maxConcurrency: String(template.maxConcurrency),
-    nodes: template.nodes.map(toDagNodeDraft)
-  }
-}
-
-export function toDagNode(node: DagNodeDraft): dag.TriadDagNode {
-  const agent = node.agent.trim()
-  return {
-    id: node.id.trim(),
-    label: node.label.trim(),
-    kind: node.kind,
-    ...(node.kind === 'agent' && agent.length > 0 ? { agent } : {}),
-    ...(node.promptTemplate.trim() ? { promptTemplate: node.promptTemplate.trim() } : {}),
-    dependsOn: node.dependsOn
-      .split(',')
-      .map((part) => part.trim())
-      .filter((part) => part.length > 0),
-    gateBefore: node.kind === 'gate' || node.gateBefore,
-    maxRetries: node.kind === 'agent' && node.maxRetries === '1' ? 1 : 0,
-    worktreePolicy: node.worktreePolicy
-  }
-}
-
-export function toDagTemplate(draft: DagTemplateDraft): dag.TriadDagTemplate {
-  return {
-    version: dag.TRIAD_DAG_SCHEMA_VERSION,
-    id: draft.id.trim(),
-    name: draft.name.trim(),
-    maxConcurrency: Number(draft.maxConcurrency),
-    nodes: draft.nodes.map(toDagNode)
-  }
-}
-
-export function emptyDagNodeDraft(index: number, label: string): DagNodeDraft {
-  return {
-    rowKey: createDagRowKey(),
-    id: `node-${index + 1}`,
-    label,
-    kind: 'agent',
-    agent: '',
-    dependsOn: '',
-    promptTemplate: '',
-    gateBefore: false,
-    maxRetries: '0',
-    worktreePolicy: dag.TRIAD_DEFAULT_WORKTREE_POLICY
-  }
-}
+export {
+  createDagRowKey,
+  emptyDagNodeDraft,
+  toDagNode,
+  toDagNodeDraft,
+  toDagTemplate,
+  toDagTemplateDraft,
+  type DagNodeDraft,
+  type DagTemplateDraft
+} from './triad-dag-drafts'
 
 type TriadPhase2State = TriadLiveSliceState & {
   templates: dag.TriadDagTemplate[]
@@ -200,6 +120,8 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
   },
 
   runDagStep: async (input) => {
+    const prevActiveRunId = get().activeDagRunId
+    set({ activeDagRunId: input.runId })
     try {
       const result = await window.api.triadPhase2.runDagStep(input)
       const error = result.ok
@@ -209,10 +131,20 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
             result.message ?? 'DAG step failed.'
           )
       const dagStates = reconcile(get(), result.states, window.api?.triadLive !== undefined)
-      set({ dagStates, dagPaused: result.paused, activeDagRunId: input.runId, error })
+      set((state) => ({
+        dagStates,
+        dagPaused: result.paused,
+        error,
+        ...(result.ok || state.activeDagRunId !== input.runId
+          ? {}
+          : { activeDagRunId: prevActiveRunId })
+      }))
       return result
     } catch (caught) {
-      set({ error: triadErrorMessage(caught) })
+      set((state) => ({
+        error: triadErrorMessage(caught),
+        ...(state.activeDagRunId === input.runId ? { activeDagRunId: prevActiveRunId } : {})
+      }))
       return {
         ok: false,
         code: 'triad_phase2_client_error',

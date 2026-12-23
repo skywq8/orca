@@ -1,35 +1,8 @@
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { extractUnknownTriadMentions } from '../../../../shared/triad-studio/triad-mention-contract'
 
 const WARN = 'text-2xs break-words text-triad-danger'
-const MENTION_PATTERN = /@([A-Za-z0-9][A-Za-z0-9_-]*)/g
-const MENTION_LEFT_BLOCKER = /[A-Za-z0-9._%+-]/
-
-function collectUnknownMentions(draft: string, detectedAgents: readonly string[]): string[] {
-  const known = new Set(detectedAgents.map((agent) => agent.toLowerCase()))
-  const seen = new Set<string>()
-  const unknown: string[] = []
-  for (const match of draft.matchAll(MENTION_PATTERN)) {
-    const token = match[1]
-    if (token === undefined) {
-      continue
-    }
-    const atIndex = match.index ?? 0
-    if (atIndex > 0) {
-      const previous = draft[atIndex - 1]
-      if (previous !== undefined && MENTION_LEFT_BLOCKER.test(previous)) {
-        continue
-      }
-    }
-    const key = token.toLowerCase()
-    if (known.has(key) || seen.has(key)) {
-      continue
-    }
-    seen.add(key)
-    unknown.push(token)
-  }
-  return unknown
-}
 
 type TriadDiscussMentionBarProps = {
   detectedAgents: readonly string[]
@@ -45,7 +18,7 @@ export function TriadDiscussMentionBar({
   onInsert
 }: TriadDiscussMentionBarProps): React.JSX.Element | null {
   const t = useTranslate()
-  const unknown = collectUnknownMentions(draft, detectedAgents)
+  const unknown = extractUnknownTriadMentions(draft, detectedAgents)
   if (detectedAgents.length === 0 && unknown.length === 0) {
     return null
   }

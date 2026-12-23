@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import * as dag from '../../../../shared/triad-studio/triad-dag-contract'
 import type { TriadThreadMessage } from '../../../../shared/triad-studio/triad-mention-contract'
 import type {
@@ -6,7 +6,11 @@ import type {
   TriadLiveDagNodeFrame,
   TriadLiveThreadReplyFrame
 } from '../../../../shared/triad-studio/triad-live-events'
-import type { TriadDagNodeRuntimePayload } from '../../../../shared/triad-studio/triad-phase2-channels'
+import type {
+  TriadDagNodeRuntimePayload,
+  TriadDagRunStepInput,
+  TriadDagRunStepResult
+} from '../../../../shared/triad-studio/triad-phase2-channels'
 import {
   appendTriadLiveDelta,
   applyTriadLiveEvent,
@@ -14,7 +18,7 @@ import {
   reconcileDagStepStates
 } from './triad-live-state'
 import type { TriadLiveSliceState } from './triad-live-state'
-import { toDagNode, toDagNodeDraft } from './triad-phase2-store'
+import { toDagNode, toDagNodeDraft, useTriadPhase2Store } from './triad-phase2-store'
 
 function dagFrame(overrides: Partial<TriadLiveDagNodeFrame> = {}): TriadLiveDagNodeFrame {
   return {
@@ -71,6 +75,45 @@ function dagNode(overrides: Partial<dag.TriadDagNode> = {}): dag.TriadDagNode {
     maxRetries: 0,
     ...overrides
   }
+}
+
+const originalWindowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window')
+
+function deferred<T>(): {
+  promise: Promise<T>
+  resolve: (value: T) => void
+  reject: (reason?: unknown) => void
+} {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise
+    reject = rejectPromise
+  })
+  return { promise, resolve, reject }
+}
+
+function runDagStepInput(runId: string): TriadDagRunStepInput {
+  return {
+    runId,
+    template: {
+      version: dag.TRIAD_DAG_SCHEMA_VERSION,
+      id: 'template-1',
+      name: 'Template',
+      maxConcurrency: 1,
+      nodes: [dagNode()]
+    }
+  }
+}
+
+function installTriadWindow(
+  runDagStep: (input: TriadDagRunStepInput) => Promise<TriadDagRunStepResult>
+): void {
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    writable: true,
+    value: { api: { triadPhase2: { runDagStep } } }
+  })
 }
 
 describe('applyTriadLiveEvent for dag nodes', () => {
@@ -260,5 +303,89 @@ describe('DAG draft promptTemplate round trip', () => {
     const blank = dagNode({ promptTemplate: '   ' })
     expect(toDagNode(toDagNodeDraft(blank)).promptTemplate).toBeUndefined()
     expect(toDagNodeDraft(dagNode()).promptTemplate).toBe('')
+  })
+})
+
+describe('useTriadPhase2Store.runDagStep activeDagRunId', () => {
+  afterEach(() => {
+    if (originalWindowDescriptor === undefined) {
+      Reflect.deleteProperty(globalThis, 'window')
+    } else {
+      Object.defineProperty(globalThis, 'window', originalWindowDescriptor)
+    }
+    useTriadPhase2Store.setState({ ...emptyTriadLiveSlice(), dagPaused: false, error: null })
+  })
+
+  it('optimistically activates the run so early live frames are accepted', async () => {
+    useTriadPhase2Store.setState({ ...emptyTriadLiveSlice(), activeDagRunId: 'run-a' })
+    const pending = deferred<TriadDagRunStepResult>()
+    installTriadWindow(() => pending.promise)
+    const step = useTriadPhase2Store.getState().runDagStep(runDagStepInput('run-b'))
+    expect(useTriadPhase2Store.getState().activeDagRunId).toBe('run-b')
+    useTriadPhase2Store
+      .getState()
+      .applyLiveEvent(dagFrame({ runId: 'run-b', summary: 'arrived early' }))
+    expect(useTriadPhase2Store.getState().dagStates).toEqual([
+      { nodeId: 'node-a', status: 'running', attemptCount: 0 }
+    ])
+    expect(useTriadPhase2Store.getState().nodeSummaries).toEqual({ 'node-a': 'arrived early' })
+    pending.resolve({ ok: true, paused: false, stalled: false, states: [] })
+    await step
+    expect(useTriadPhase2Store.getState().activeDagRunId).toBe('run-b')
+  })
+
+  it('rolls back to the previous run when an unclaimed step returns not ok', async () => {
+    useTriadPhase2Store.setState({ ...emptyTriadLiveSlice(), activeDagRunId: 'run-a' })
+    const pending = deferred<TriadDagRunStepResult>()
+    installTriadWindow(() => pending.promise)
+    const step = useTriadPhase2Store.getState().runDagStep(runDagStepInput('run-b'))
+    expect(useTriadPhase2Store.getState().activeDagRunId).toBe('run-b')
+    pending.resolve({
+      ok: false,
+      code: 'dag_step_failed',
+      message: 'step rejected',
+      paused: false,
+      stalled: false,
+      states: []
+    })
+    await step
+    expect(useTriadPhase2Store.getState().activeDagRunId).toBe('run-a')
+    expect(useTriadPhase2Store.getState().error).toBe('dag_step_failed: step rejected')
+  })
+
+  it('rolls back to the previous run when an unclaimed step rejects', async () => {
+    useTriadPhase2Store.setState({ ...emptyTriadLiveSlice(), activeDagRunId: 'run-a' })
+    const pending = deferred<TriadDagRunStepResult>()
+    installTriadWindow(() => pending.promise)
+    const step = useTriadPhase2Store.getState().runDagStep(runDagStepInput('run-b'))
+    pending.reject(new Error('transport down'))
+    const result = await step
+    expect(result.ok).toBe(false)
+    expect(useTriadPhase2Store.getState().activeDagRunId).toBe('run-a')
+    expect(useTriadPhase2Store.getState().error).toBe('transport down')
+  })
+
+  it('keeps a newer run active when earlier steps settle out of order', async () => {
+    useTriadPhase2Store.setState({ ...emptyTriadLiveSlice(), activeDagRunId: 'run-a' })
+    const first = deferred<TriadDagRunStepResult>()
+    installTriadWindow(() => first.promise)
+    const firstStep = useTriadPhase2Store.getState().runDagStep(runDagStepInput('run-b'))
+    const second = deferred<TriadDagRunStepResult>()
+    installTriadWindow(() => second.promise)
+    const secondStep = useTriadPhase2Store.getState().runDagStep(runDagStepInput('run-c'))
+    expect(useTriadPhase2Store.getState().activeDagRunId).toBe('run-c')
+    first.resolve({
+      ok: false,
+      code: 'dag_step_failed',
+      message: 'stale failure',
+      paused: false,
+      stalled: false,
+      states: []
+    })
+    await firstStep
+    expect(useTriadPhase2Store.getState().activeDagRunId).toBe('run-c')
+    second.resolve({ ok: true, paused: false, stalled: false, states: [] })
+    await secondStep
+    expect(useTriadPhase2Store.getState().activeDagRunId).toBe('run-c')
   })
 })

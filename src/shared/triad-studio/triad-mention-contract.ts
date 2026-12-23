@@ -51,6 +51,51 @@ export type TriadDeleteThreadInput = {
 const MENTION_PATTERN = /@([A-Za-z0-9][A-Za-z0-9_-]*)/g
 const MENTION_LEFT_BLOCKER = /[A-Za-z0-9._%+-]/
 
+function scanMentionTokens(content: string): string[] {
+  const tokens: string[] = []
+  for (const match of content.matchAll(MENTION_PATTERN)) {
+    const token = match[1]
+    if (token === undefined) {
+      continue
+    }
+    const atIndex = match.index ?? 0
+    if (atIndex > 0) {
+      const previous = content[atIndex - 1]
+      if (previous !== undefined && MENTION_LEFT_BLOCKER.test(previous)) {
+        continue
+      }
+    }
+    tokens.push(token)
+  }
+  return tokens
+}
+
+export function extractUnknownTriadMentions(
+  content: string,
+  knownAgents: readonly string[]
+): string[] {
+  const known = new Set(knownAgents.map((agent) => agent.toLowerCase()))
+  const seen = new Set<string>()
+  const unknown: string[] = []
+  for (const token of scanMentionTokens(content)) {
+    const key = token.toLowerCase()
+    if (known.has(key) || seen.has(key)) {
+      continue
+    }
+    seen.add(key)
+    unknown.push(token)
+  }
+  return unknown
+}
+
+export function appendMentionToDraft(draft: string, agent: string): string {
+  if (agent.trim().length === 0) {
+    return draft
+  }
+  const trimmed = draft.trimEnd()
+  return trimmed.length === 0 ? `@${agent} ` : `${trimmed} @${agent} `
+}
+
 export function parseTriadMentions(
   content: string,
   knownAgents: readonly string[]
@@ -67,18 +112,7 @@ export function parseTriadMentions(
     }
   }
   const matched: string[] = []
-  for (const match of content.matchAll(MENTION_PATTERN)) {
-    const token = match[1]
-    if (token === undefined) {
-      continue
-    }
-    const atIndex = match.index ?? 0
-    if (atIndex > 0) {
-      const previous = content[atIndex - 1]
-      if (previous !== undefined && MENTION_LEFT_BLOCKER.test(previous)) {
-        continue
-      }
-    }
+  for (const token of scanMentionTokens(content)) {
     const canonical = canonicalByLower.get(token.toLowerCase())
     if (canonical === undefined) {
       continue
