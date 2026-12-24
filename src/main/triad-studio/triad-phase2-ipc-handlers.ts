@@ -82,6 +82,13 @@ const isDagNode = (raw: unknown): raw is TriadDagNode =>
   (raw.model === undefined || typeof raw.model === 'string') &&
   (raw.reasoningEffort === undefined || typeof raw.reasoningEffort === 'string') &&
   (raw.promptTemplate === undefined || typeof raw.promptTemplate === 'string') &&
+  (raw.roleLabel === undefined || typeof raw.roleLabel === 'string') &&
+  (raw.position === undefined ||
+    (isRecord(raw.position) &&
+      typeof raw.position.x === 'number' &&
+      Number.isFinite(raw.position.x) &&
+      typeof raw.position.y === 'number' &&
+      Number.isFinite(raw.position.y))) &&
   (raw.gateBefore === undefined || typeof raw.gateBefore === 'boolean') &&
   (raw.maxRetries === undefined || typeof raw.maxRetries === 'number') &&
   (raw.worktreePolicy === undefined || isTriadWorktreePolicy(raw.worktreePolicy))
@@ -93,6 +100,7 @@ const isDagTemplate = (raw: unknown): raw is TriadDagTemplate =>
   typeof raw.name === 'string' &&
   typeof raw.maxConcurrency === 'number' &&
   Array.isArray(raw.nodes) &&
+  (raw.loopEdges === undefined || Array.isArray(raw.loopEdges)) &&
   raw.nodes.every(isDagNode)
 
 const isRuntimeState = (raw: unknown): raw is TriadDagNodeRuntimePayload =>
@@ -287,7 +295,8 @@ export async function registerDefaultTriadPhase2IpcHandlers(
   if (!defaultRuntime) {
     const { createTriadPhase2DefaultRuntime } = await import('./triad-phase2-default-runtime')
     defaultRuntime = await createTriadPhase2DefaultRuntime({
-      threadStore: defaultStores.threadStore
+      threadStore: defaultStores.threadStore,
+      getRoles: defaultStores.getRoles
     })
   }
   registerTriadPhase2IpcHandlers(ipc, {

@@ -30,6 +30,7 @@ import type {
   TriadStartPipelineInput
 } from '../../shared/triad-studio/triad-types'
 import type { TriadConfigStore } from './triad-config-store'
+import { normalizeDetectedAgents } from './triad-launch-options'
 import {
   errorMessage,
   fail,
@@ -104,11 +105,13 @@ export function createTriadOrchestrationFacade(options: {
   return {
     async getSnapshot(): Promise<TriadSnapshot> {
       await load()
+      const detectedAgents = await adapter.detectAgents().catch(() => [])
       return {
         seq,
         config,
         runs: Array.from(runs.values()),
         activeRunId,
+        detectedAgents: normalizeDetectedAgents(detectedAgents),
         configDiagnostics: { ...diagnostics, warnings: [...diagnostics.warnings] }
       }
     },

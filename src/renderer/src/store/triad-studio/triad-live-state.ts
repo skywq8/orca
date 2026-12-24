@@ -119,7 +119,7 @@ function nextFinishedNodes(
   record: Record<string, string>,
   frame: TriadLiveDagNodeFrame
 ): Record<string, string> {
-  if (frame.status === 'running') {
+  if (frame.status === 'running' || frame.status === 'pending') {
     return record[frame.nodeId] === undefined ? record : withoutKey(record, frame.nodeId)
   }
   if (frame.status === 'completed' || frame.status === 'failed' || frame.status === 'cancelled') {

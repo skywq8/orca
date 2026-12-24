@@ -4,10 +4,15 @@ import { dirname } from 'node:path'
 import {
   TRIAD_DAG_SCHEMA_VERSION,
   createDefaultTriadDagTemplate,
+  isTriadWorktreePolicy,
   validateTriadDagTemplate,
   type TriadDagNode,
   type TriadDagTemplate
 } from '../../shared/triad-studio/triad-dag-contract'
+import {
+  validateTriadLoopEdges,
+  validateTriadNodePosition
+} from '../../shared/triad-studio/triad-workflow-graph'
 
 export type TriadDagTemplatesLoadResult = {
   ok: boolean
@@ -48,7 +53,7 @@ function readDagNode(value: unknown): TriadDagNode | null {
     return null
   }
   const { id, label, kind, dependsOn, agent, model, reasoningEffort, promptTemplate } = value
-  const { gateBefore, maxRetries } = value
+  const { gateBefore, maxRetries, roleLabel, position, worktreePolicy } = value
   if (typeof id !== 'string' || typeof label !== 'string') {
     return null
   }
@@ -79,6 +84,16 @@ function readDagNode(value: unknown): TriadDagNode | null {
   if (maxRetries !== undefined && typeof maxRetries !== 'number') {
     return null
   }
+  if (roleLabel !== undefined && typeof roleLabel !== 'string') {
+    return null
+  }
+  if (worktreePolicy !== undefined && !isTriadWorktreePolicy(worktreePolicy)) {
+    return null
+  }
+  const checkedPosition = validateTriadNodePosition(position, id)
+  if (!checkedPosition.ok) {
+    return null
+  }
   const node: TriadDagNode = { id, label, kind, dependsOn: [...dependsOn] }
   if (agent !== undefined) {
     node.agent = agent
@@ -98,6 +113,15 @@ function readDagNode(value: unknown): TriadDagNode | null {
   if (maxRetries !== undefined) {
     node.maxRetries = maxRetries
   }
+  if (roleLabel !== undefined) {
+    node.roleLabel = roleLabel
+  }
+  if (checkedPosition.value !== undefined) {
+    node.position = checkedPosition.value
+  }
+  if (worktreePolicy !== undefined) {
+    node.worktreePolicy = worktreePolicy
+  }
   return node
 }
 
@@ -105,7 +129,7 @@ function readDagTemplate(value: unknown): TriadDagTemplate | null {
   if (!isRecord(value)) {
     return null
   }
-  const { version, id, name, maxConcurrency, nodes } = value
+  const { version, id, name, maxConcurrency, nodes, loopEdges } = value
   if (version !== TRIAD_DAG_SCHEMA_VERSION) {
     return null
   }
@@ -123,7 +147,26 @@ function readDagTemplate(value: unknown): TriadDagTemplate | null {
     }
     readNodes.push(node)
   }
-  return { version: TRIAD_DAG_SCHEMA_VERSION, id, name, maxConcurrency, nodes: readNodes }
+  const template: TriadDagTemplate = {
+    version: TRIAD_DAG_SCHEMA_VERSION,
+    id,
+    name,
+    maxConcurrency,
+    nodes: readNodes
+  }
+  if (loopEdges !== undefined) {
+    if (!Array.isArray(loopEdges)) {
+      return null
+    }
+    const checkedLoopEdges = validateTriadLoopEdges(readNodes, loopEdges)
+    if (!checkedLoopEdges.ok) {
+      return null
+    }
+    if (checkedLoopEdges.value.length > 0) {
+      template.loopEdges = checkedLoopEdges.value
+    }
+  }
+  return template
 }
 
 function parseTemplates(raw: string): TriadDagTemplatesLoadResult {

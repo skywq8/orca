@@ -18,7 +18,13 @@ import {
   reconcileDagStepStates
 } from './triad-live-state'
 import type { TriadLiveSliceState } from './triad-live-state'
-import { toDagNode, toDagNodeDraft, useTriadPhase2Store } from './triad-phase2-store'
+import {
+  toDagNode,
+  toDagNodeDraft,
+  toDagTemplate,
+  toDagTemplateDraft,
+  useTriadPhase2Store
+} from './triad-phase2-store'
 
 function dagFrame(overrides: Partial<TriadLiveDagNodeFrame> = {}): TriadLiveDagNodeFrame {
   return {
@@ -235,6 +241,25 @@ describe('reconcileDagStepStates with live completion frames', () => {
       reconcileDagStepStates(running, [dagState({ operationId: 'op-7' })], true)[0]?.status
     ).toBe('running')
   })
+
+  it('clears a stale live completion marker when a reworked node returns to pending', () => {
+    const completed = applyTriadLiveEvent(
+      emptyTriadLiveSlice(),
+      dagFrame({ status: 'completed', operationId: 'op-rework-1' })
+    )
+    expect(completed.liveFinishedNodes).toEqual({ 'node-a': 'op-rework-1' })
+    const pending = applyTriadLiveEvent(
+      completed,
+      dagFrame({ status: 'pending', operationId: 'op-rework-1' })
+    )
+    expect(pending.liveFinishedNodes).toEqual({})
+    const reworkedState = reconcileDagStepStates(
+      pending,
+      [dagState({ attemptCount: 2, operationId: 'op-rework-2' })],
+      true
+    )
+    expect(reworkedState[0]?.status).toBe('running')
+  })
 })
 
 describe('applyTriadLiveEvent for thread replies', () => {
@@ -303,6 +328,56 @@ describe('DAG draft promptTemplate round trip', () => {
     const blank = dagNode({ promptTemplate: '   ' })
     expect(toDagNode(toDagNodeDraft(blank)).promptTemplate).toBeUndefined()
     expect(toDagNodeDraft(dagNode()).promptTemplate).toBe('')
+  })
+})
+
+describe('DAG template draft round trip', () => {
+  it('keeps model, reasoning effort, role label, position, and loop edges', () => {
+    const coordinator = dagNode({
+      id: 'plan',
+      label: 'Plan',
+      model: 'claude-sonnet-4-6',
+      reasoningEffort: 'high',
+      roleLabel: '协调者',
+      position: { x: 10, y: 20 },
+      worktreePolicy: 'isolated'
+    })
+    const executor = dagNode({
+      id: 'build',
+      label: 'Build',
+      agent: 'executor',
+      dependsOn: ['plan'],
+      model: 'gpt-5.4-codex',
+      reasoningEffort: 'medium',
+      roleLabel: '执行者',
+      position: { x: 30, y: 40 },
+      worktreePolicy: 'shared'
+    })
+    const template: dag.TriadDagTemplate = {
+      version: dag.TRIAD_DAG_SCHEMA_VERSION,
+      id: 'template-1',
+      name: 'Template',
+      maxConcurrency: 1,
+      nodes: [coordinator, executor],
+      loopEdges: [
+        {
+          id: 'loop-1',
+          fromNodeId: 'build',
+          toNodeId: 'plan',
+          condition: 'on-failure',
+          maxIterations: 2
+        }
+      ]
+    }
+    const draft = toDagTemplateDraft(template)
+    expect(draft.nodes[0]).toMatchObject({
+      model: 'claude-sonnet-4-6',
+      reasoningEffort: 'high',
+      roleLabel: '协调者',
+      position: { x: 10, y: 20 }
+    })
+    expect(draft.loopEdges).toEqual(template.loopEdges)
+    expect(toDagTemplate(draft)).toEqual(template)
   })
 })
 

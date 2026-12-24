@@ -14,6 +14,7 @@ import {
   type TriadDeliveryRuntime
 } from './triad-dual-channel-delivery'
 import type { TriadLiveSessionBridge } from './triad-live-event-bus'
+import { resolveNodeModelOptions } from './triad-launch-options'
 import type {
   TriadMentionDeliverToTarget,
   TriadMentionTargetRequest
@@ -21,6 +22,7 @@ import type {
 import type { TriadOrchestrationAdapter } from './triad-runtime-adapter'
 import type { TriadThreadStore } from './triad-thread-store'
 import { toTriadHostOperationId } from './triad-host-operation-id'
+import type { TriadRoleMap } from '../../shared/triad-studio/triad-types'
 
 export type TriadFollowUpTurnHost = StructuredAgentTurnHost & {
   deps: { store: { getConversation: (sessionId: string) => { currentFence: number } | null } }
@@ -37,6 +39,7 @@ export type TriadLiveRuntimeDeps = {
   }) => Promise<{ projectId: string; worktreeId: string } | null>
   resolveThreadProjectId: (threadId: string) => Promise<string | null>
   getTemplateForRun?: (runId: string) => TriadDagTemplate | null
+  getRoles?: () => Promise<TriadRoleMap>
   liveBus: TriadLiveSessionBridge
   threadStore?: Pick<TriadThreadStore, 'readMessages'>
   callerKey?: string
@@ -203,6 +206,9 @@ export function createTriadLiveRuntime(deps: TriadLiveRuntimeDeps): TriadLiveRun
     const surfaces = wrapSurfaceFactoryWithCapture(baseFactory, (value) => {
       capture.value = value
     })
+    const roles = deps.getRoles === undefined ? null : await deps.getRoles()
+    const launchOptions =
+      roles === null ? undefined : resolveNodeModelOptions(execution.node, roles)
     const outcome = await deliverTriadInitialTurn({
       runtime,
       worktreeId,
@@ -210,7 +216,8 @@ export function createTriadLiveRuntime(deps: TriadLiveRuntimeDeps): TriadLiveRun
       promptText: buildNodePrompt(deps, execution),
       operationId: execution.operationId,
       attemptCount: execution.attemptCount,
-      surfaces
+      surfaces,
+      ...(launchOptions === undefined ? {} : { launchOptions })
     })
     const sessionId = capture.value?.kind === 'structured' ? capture.value.sessionId : undefined
     if (sessionId !== undefined) {

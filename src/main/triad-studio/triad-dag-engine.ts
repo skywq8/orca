@@ -10,6 +10,11 @@ import {
   type TriadDeliveryResolution,
   type TriadDeliveryStatus
 } from '../../shared/triad-studio/triad-delivery-outcome'
+import {
+  applyTriadLoopRework,
+  type TriadLoopEdgeCountMap,
+  type TriadLoopReworkResult
+} from '../../shared/triad-studio/triad-workflow-graph'
 import type {
   TriadGuardResult,
   TriadRole,
@@ -125,6 +130,7 @@ async function runDagNode(
   runner: TriadDagNodeRunner
 ): Promise<void> {
   state.status = 'running'
+  let retriesUsed = 0
   for (;;) {
     const attemptCount = state.attemptCount
     const operationId = `${runId}:${node.id}:${attemptCount}`
@@ -151,18 +157,32 @@ async function runDagNode(
     }
     const retryAllowed =
       node.maxRetries === 1 &&
-      attemptCount < 1 &&
+      retriesUsed < 1 &&
       canAutoRetryTriadDelivery(resolution, {
         hasIdempotentOperationId: operationId.trim().length > 0,
-        attemptCount
+        attemptCount: retriesUsed
       })
     if (retryAllowed) {
+      retriesUsed += 1
       continue
     }
     state.status = 'failed'
     state.reason = resolution.reason ?? resolution.status
     return
   }
+}
+
+export function reworkTriadDagNode(params: {
+  template: TriadDagTemplate
+  edgeId: string
+  states: readonly TriadDagNodeRuntimeState[]
+  loopCounts: TriadLoopEdgeCountMap
+}): TriadGuardResult<TriadLoopReworkResult> {
+  const checked = validateTriadDagTemplate(params.template)
+  if (!checked.ok) {
+    return checked
+  }
+  return applyTriadLoopRework({ ...params, template: checked.value.template })
 }
 
 export async function executeTriadDagStep(args: TriadDagStepArgs): Promise<TriadDagStepResult> {

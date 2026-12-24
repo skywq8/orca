@@ -53,13 +53,12 @@ export function safeResolveLaunchDelivery(input: TriadLaunchDeliveryInput) {
   if (!Number.isInteger(input.attemptCount) || input.attemptCount < 0) {
     return launchFail('Invalid attemptCount.')
   }
-  const evidence: RetryEvidence = input
   const { outcome } = input
   const resolution =
     outcome === 'journaled'
-      ? resolveLaunchPromptDelivery({ outcome, messageId: input.messageId ?? '', ...evidence })
+      ? resolveLaunchPromptDelivery({ ...input, outcome, messageId: input.messageId ?? '' })
       : outcome === 'handed-to-terminal' || outcome === 'not-delivered' || outcome === 'unconfirmed'
-        ? resolveLaunchPromptDelivery({ outcome, ...evidence })
+        ? resolveLaunchPromptDelivery({ ...input, outcome })
         : launchFail(`Unknown launch prompt outcome: ${String(outcome)}`)
   const reason = input.reason?.trim()
   return reason !== undefined && reason.length > 0 && !resolution.reason?.trim()
@@ -158,6 +157,7 @@ export type TriadInitialTurnArgs = {
   operationId: string
   attemptCount: number
   surfaces: AgentLaunchSurfaceFactory
+  launchOptions?: Readonly<Record<string, string>>
   signal?: AbortSignal
 }
 
@@ -183,8 +183,9 @@ export async function deliverTriadInitialTurn(
       firstMessage !== undefined && trimmedOpId.length > 0
         ? { ...inputs, firstMessage: { ...firstMessage, clientMessageId: trimmedOpId } }
         : inputs
+    const seed = { ...turnInputs, ...(args.launchOptions ? { options: args.launchOptions } : {}) }
     try {
-      const created = await surfaces.createStructuredSession({ worktreeId, agent, ...turnInputs })
+      const created = await surfaces.createStructuredSession({ worktreeId, agent, ...seed })
       input =
         created.firstMessage !== undefined
           ? { outcome: 'journaled', messageId: created.firstMessage.clientMessageId, ...evidence }
@@ -206,6 +207,7 @@ export async function deliverTriadInitialTurn(
         worktreeId,
         agent,
         ...terminalPromptCreateInputs(intent),
+        ...(args.launchOptions ? { options: args.launchOptions } : {}),
         ...(signal ? { signal } : {})
       })
       if (created.promptRodeLaunchCommand === true) {

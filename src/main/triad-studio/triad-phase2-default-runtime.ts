@@ -14,6 +14,7 @@ import { createTriadLiveRuntime, pickWorktreeForProject } from './triad-live-run
 import type { TriadMentionDeliverToTarget } from './triad-mention-dispatcher'
 import { createTriadRuntimeAdapter } from './triad-runtime-adapter'
 import type { TriadThreadStore } from './triad-thread-store'
+import type { TriadRoleMap } from '../../shared/triad-studio/triad-types'
 
 export type TriadPhase2DefaultRuntime = {
   runDagNode: TriadDagNodeRunner
@@ -23,6 +24,7 @@ export type TriadPhase2DefaultRuntime = {
 
 type TriadPhase2DefaultRuntimeInput = {
   threadStore: TriadThreadStore
+  getRoles?: () => Promise<TriadRoleMap>
 }
 
 async function readLatestAssistantText(sessionId: string): Promise<string | null> {
@@ -88,7 +90,7 @@ async function resolveThreadProjectId(
 async function buildDefaultRuntime(
   input: TriadPhase2DefaultRuntimeInput
 ): Promise<TriadPhase2DefaultRuntime> {
-  const { threadStore } = input
+  const { threadStore, getRoles } = input
   const liveBus = createTriadLiveSessionBridge({
     getHost: () => getStructuredAgentSessionHost(),
     onHostChanged: onStructuredAgentSessionHostChanged,
@@ -114,6 +116,7 @@ async function buildDefaultRuntime(
     resolveWorktreeTarget,
     resolveThreadProjectId: (threadId) => resolveThreadProjectId(threadStore, threadId),
     getTemplateForRun: (runId) => liveBus.getRunTemplate(runId),
+    ...(getRoles === undefined ? {} : { getRoles }),
     liveBus,
     threadStore
   })
