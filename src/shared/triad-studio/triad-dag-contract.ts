@@ -1,4 +1,12 @@
 import type { TriadGuardResult, TriadStageStatus } from './triad-types'
+import {
+  normalizeOptionalTrimmedString,
+  validateTriadLoopEdges,
+  validateTriadNodePosition
+} from './triad-workflow-graph'
+import type { TriadDagLoopEdge, TriadNodePosition } from './triad-workflow-graph'
+
+export type { TriadDagLoopEdge, TriadNodePosition } from './triad-workflow-graph'
 
 export const TRIAD_DAG_SCHEMA_VERSION = 1 as const
 export const TRIAD_DAG_MAX_NODES = 12 as const
@@ -25,6 +33,8 @@ export type TriadDagNode = {
   model?: string
   reasoningEffort?: string
   promptTemplate?: string
+  roleLabel?: string
+  position?: TriadNodePosition
   dependsOn: string[]
   gateBefore?: boolean
   maxRetries?: number
@@ -37,6 +47,7 @@ export type TriadDagTemplate = {
   name: string
   maxConcurrency: number
   nodes: TriadDagNode[]
+  loopEdges?: TriadDagLoopEdge[]
 }
 
 export type TriadDagValidatedResult = {
@@ -132,9 +143,6 @@ export function validateTriadDagTemplate(
     if (node.label.trim().length === 0) {
       return invalid('dag_empty_node_label', `DAG node ${nodeId} needs a label.`)
     }
-    if (node.kind === 'agent' && (node.agent ?? '').trim().length === 0) {
-      return invalid('dag_agent_required', `Agent DAG node ${nodeId} needs an agent.`)
-    }
     if (node.maxRetries !== undefined) {
       if (
         !Number.isInteger(node.maxRetries) ||
@@ -173,20 +181,63 @@ export function validateTriadDagTemplate(
         dependsOn.push(dependency)
       }
     }
-    const normalized: TriadDagNode = { ...node, id: nodeId, label: node.label.trim(), dependsOn }
-    if (node.agent !== undefined) {
-      normalized.agent = node.agent.trim()
+    const normalized: TriadDagNode = {
+      id: nodeId,
+      label: node.label.trim(),
+      kind: node.kind,
+      dependsOn
     }
+    const keys = ['agent', 'model', 'reasoningEffort', 'roleLabel', 'promptTemplate'] as const
+    for (const key of keys) {
+      const field = normalizeOptionalTrimmedString(node[key], key)
+      if (!field.ok) {
+        return field
+      }
+      if (node.kind === 'agent' && key === 'agent' && field.value === undefined) {
+        return invalid('dag_agent_required', `Agent DAG node ${nodeId} needs an agent.`)
+      }
+      if (field.value !== undefined) {
+        normalized[key] = field.value
+      }
+    }
+    const position = validateTriadNodePosition(node.position, nodeId)
+    if (!position.ok) {
+      return position
+    }
+    Object.assign(normalized, {
+      ...(position.value !== undefined ? { position: position.value } : {}),
+      ...(node.gateBefore !== undefined ? { gateBefore: node.gateBefore } : {}),
+      ...(node.maxRetries !== undefined ? { maxRetries: node.maxRetries } : {}),
+      ...(node.worktreePolicy !== undefined ? { worktreePolicy: node.worktreePolicy } : {})
+    })
     normalizedNodes.push(normalized)
   }
   const topologicalOrder = topologicalOrderOf(normalizedNodes)
   if (topologicalOrder === null) {
     return invalid('dag_cycle_detected', 'DAG dependencies form a cycle.')
   }
+  let normalizedLoopEdges: TriadDagLoopEdge[] | undefined
+  if (template.loopEdges !== undefined) {
+    const loopEdges = validateTriadLoopEdges(normalizedNodes, template.loopEdges)
+    if (!loopEdges.ok) {
+      return loopEdges
+    }
+    normalizedLoopEdges = loopEdges.value.length === 0 ? undefined : loopEdges.value
+  }
+  const normalizedTemplate: TriadDagTemplate = {
+    version: template.version,
+    id,
+    name,
+    maxConcurrency,
+    nodes: normalizedNodes
+  }
+  if (normalizedLoopEdges !== undefined) {
+    normalizedTemplate.loopEdges = normalizedLoopEdges
+  }
   return {
     ok: true,
     value: {
-      template: { ...template, id, name, nodes: normalizedNodes },
+      template: normalizedTemplate,
       topologicalOrder
     }
   }

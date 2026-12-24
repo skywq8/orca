@@ -295,3 +295,123 @@ describe('worktreePolicy validation', () => {
     )
   })
 })
+
+describe('phase 8a normalized node fields', () => {
+  it('omits blank optional strings and trims retained values and coordinates', () => {
+    const blank: TriadDagNode = {
+      ...root,
+      model: '   ',
+      reasoningEffort: '\t',
+      roleLabel: ' ',
+      promptTemplate: '\n'
+    }
+    const blankNode = dagValue(validateTriadDagTemplate(templateOf([blank]))).template.nodes[0]
+    expect(blankNode).toBeDefined()
+    if (blankNode === undefined) {
+      throw new Error('missing normalized blank node')
+    }
+    for (const field of ['model', 'reasoningEffort', 'roleLabel', 'promptTemplate']) {
+      expect(Object.hasOwn(blankNode, field)).toBe(false)
+    }
+
+    const kept: TriadDagNode = {
+      ...root,
+      agent: ' claude ',
+      model: ' gpt-5 ',
+      reasoningEffort: ' high ',
+      roleLabel: ' Reviewer ',
+      promptTemplate: ' review the diff ',
+      position: { x: -10, y: 22.5 }
+    }
+    const keptNode = dagValue(validateTriadDagTemplate(templateOf([kept]))).template.nodes[0]
+    expect(keptNode).toBeDefined()
+    if (keptNode === undefined) {
+      throw new Error('missing normalized kept node')
+    }
+    expect(keptNode).toMatchObject({
+      agent: 'claude',
+      model: 'gpt-5',
+      reasoningEffort: 'high',
+      roleLabel: 'Reviewer',
+      promptTemplate: 'review the diff',
+      position: { x: -10, y: 22.5 }
+    })
+  })
+
+  it('rejects non-string optional node fields', () => {
+    const dirtyFields: [string, unknown][] = [
+      ['agent', 42],
+      ['model', 7],
+      ['reasoningEffort', false],
+      ['roleLabel', { label: 'Reviewer' }],
+      ['promptTemplate', ['review']]
+    ]
+    for (const [field, value] of dirtyFields) {
+      const node: TriadDagNode = { ...root }
+      Object.assign(node, { [field]: value })
+      expect(dagFailure(validateTriadDagTemplate(templateOf([node])))).toBe(
+        'dag_invalid_node_field'
+      )
+    }
+  })
+
+  it('rejects dirty position values with dag_invalid_node_position', () => {
+    const dirtyPositions: unknown[] = [
+      null,
+      '0,0',
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      { x: 0, y: Number.NaN },
+      { x: '0', y: 0 }
+    ]
+    for (const position of dirtyPositions) {
+      const node: TriadDagNode = { ...root }
+      Object.assign(node, { position })
+      expect(dagFailure(validateTriadDagTemplate(templateOf([node])))).toBe(
+        'dag_invalid_node_position'
+      )
+    }
+  })
+
+  it('normalizes loop edges and omits an empty loopEdges array', () => {
+    const withLoop: TriadDagTemplate = {
+      ...templateOf(diamond),
+      loopEdges: [
+        {
+          id: ' merge-rework ',
+          fromNodeId: ' merge ',
+          toNodeId: ' root ',
+          condition: 'on-failure',
+          maxIterations: 3
+        }
+      ]
+    }
+    expect(dagValue(validateTriadDagTemplate(withLoop)).template.loopEdges).toEqual([
+      {
+        id: 'merge-rework',
+        fromNodeId: 'merge',
+        toNodeId: 'root',
+        condition: 'on-failure',
+        maxIterations: 3
+      }
+    ])
+    const empty: TriadDagTemplate = { ...templateOf(diamond), loopEdges: [] }
+    expect(dagValue(validateTriadDagTemplate(empty)).template).not.toHaveProperty('loopEdges')
+  })
+
+  it('passes through invalid loop edge errors', () => {
+    const invalid: TriadDagTemplate = {
+      ...templateOf(diamond),
+      loopEdges: [
+        {
+          id: 'not-upstream',
+          fromNodeId: 'root',
+          toNodeId: 'merge',
+          condition: 'on-reject',
+          maxIterations: 2
+        }
+      ]
+    }
+    expect(dagFailure(validateTriadDagTemplate(invalid))).toBe('dag_loop_not_ancestor')
+  })
+})

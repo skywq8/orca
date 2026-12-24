@@ -101,6 +101,7 @@ export type TriadSnapshot = {
   runs: TriadRunRecord[]
   activeRunId: string | null
   configDiagnostics: TriadConfigDiagnostics
+  detectedAgents?: readonly string[]
 }
 
 export type TriadEventFrame =
