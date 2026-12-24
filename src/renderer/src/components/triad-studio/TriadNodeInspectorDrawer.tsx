@@ -63,23 +63,37 @@ function nextLoopEdgeId(edges: readonly TriadDagLoopEdge[], from: string, to: st
 }
 
 function Txt(p: { l: string; v: string; d?: boolean; s: Setter }) {
-  return <Input value={p.v} disabled={p.d} aria-label={p.l} onChange={(e) => p.s(e.target.value)} />
+  return (
+    <div className="space-y-1">
+      <div className="text-2xs font-medium text-triad-text-2">{p.l}</div>
+      <Input
+        value={p.v}
+        disabled={p.d}
+        aria-label={p.l}
+        placeholder={p.l}
+        onChange={(e) => p.s(e.target.value)}
+      />
+    </div>
+  )
 }
 
 function Sel(p: { l: string; v: string; d?: boolean; o: Options; s: Setter; p?: string }) {
   return (
-    <SelectUI.Select value={p.v} disabled={p.d} onValueChange={p.s}>
-      <SelectUI.SelectTrigger size="sm" aria-label={p.l}>
-        <SelectUI.SelectValue placeholder={p.p} />
-      </SelectUI.SelectTrigger>
-      <SelectUI.SelectContent>
-        {p.o.map((o) => (
-          <SelectUI.SelectItem key={o.value} value={o.value}>
-            {o.label}
-          </SelectUI.SelectItem>
-        ))}
-      </SelectUI.SelectContent>
-    </SelectUI.Select>
+    <div className="space-y-1">
+      <div className="text-2xs font-medium text-triad-text-2">{p.l}</div>
+      <SelectUI.Select value={p.v} disabled={p.d} onValueChange={p.s}>
+        <SelectUI.SelectTrigger size="sm" aria-label={p.l}>
+          <SelectUI.SelectValue placeholder={p.p} />
+        </SelectUI.SelectTrigger>
+        <SelectUI.SelectContent>
+          {p.o.map((o) => (
+            <SelectUI.SelectItem key={o.value} value={o.value}>
+              {o.label}
+            </SelectUI.SelectItem>
+          ))}
+        </SelectUI.SelectContent>
+      </SelectUI.Select>
+    </div>
   )
 }
 
@@ -160,14 +174,16 @@ function TriadNodeInspectorBody(props: BodyProps): React.JSX.Element {
       variant={variant}
       disabled={busy || off}
       aria-label={l}
+      title={l}
       onClick={onClick}
     >
       <Icon aria-hidden="true" />
-      {l}
+      {size === 'icon-xs' ? null : l}
     </Button>
   )
   const change = onChangeTemplate
   const patch = (next: Partial<TriadDagNode>): void => change(patchNode(template, node.id, next))
+  const opt = (value: string): string | undefined => (value.length === 0 ? undefined : value)
   const setPol = (v: string): void => patch({ worktreePolicy: v === 'shared' ? v : 'isolated' })
   const setEdges = (next: TriadDagLoopEdge[]): void => change({ ...template, loopEdges: next })
   const removeEdge = (id: string): void => setEdges(edges.filter((edge) => edge.id !== id))
@@ -197,20 +213,29 @@ function TriadNodeInspectorBody(props: BodyProps): React.JSX.Element {
     <>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 scrollbar-sleek">
         {txt(t('triad.dag.nodeLabel', 'Label'), node.label, (label) => patch({ label }))}
-        {txt(L.rr, node.roleLabel ?? '', (roleLabel) => patch({ roleLabel }))}
+        {txt(L.rr, node.roleLabel ?? '', (roleLabel) => patch({ roleLabel: opt(roleLabel) }))}
         {sel(L.ag, node.agent ?? '', agents, (agent) => patch({ agent }), L.pk)}
-        {txt(t('triad.config.model', 'Model'), node.model ?? '', (model) => patch({ model }))}
-        {txt(L.ef, node.reasoningEffort ?? '', (reasoningEffort) => patch({ reasoningEffort }))}
+        {txt(t('triad.config.model', 'Model'), node.model ?? '', (model) =>
+          patch({ model: opt(model) })
+        )}
+        {txt(L.ef, node.reasoningEffort ?? '', (reasoningEffort) =>
+          patch({ reasoningEffort: opt(reasoningEffort) })
+        )}
         {sel(t('triad.arena.worktree', 'Worktree'), policy, policies, setPol)}
-        <Textarea
-          value={node.promptTemplate ?? ''}
-          disabled={busy}
-          rows={4}
-          aria-label={t('triad.dag.nodePrompt', 'Prompt / role instructions')}
-          placeholder={t('triad.dag.nodePrompt', 'Prompt / role instructions')}
-          onChange={(e) => patch({ promptTemplate: e.target.value })}
-        />
-        {check('triad-retry', L.rt, node.maxRetries === 1, (c) => patch({ maxRetries: +c }))}
+        <div className="space-y-1">
+          <div className="text-2xs font-medium text-triad-text-2">
+            {t('triad.dag.nodePrompt', 'Prompt / role instructions')}
+          </div>
+          <Textarea
+            value={node.promptTemplate ?? ''}
+            disabled={busy}
+            rows={4}
+            aria-label={t('triad.dag.nodePrompt', 'Prompt / role instructions')}
+            placeholder={t('triad.dag.nodePrompt', 'Prompt / role instructions')}
+            onChange={(e) => patch({ promptTemplate: opt(e.target.value) })}
+          />
+        </div>
+        {check('triad-retry', L.rt, node.maxRetries === 1, (c) => patch({ maxRetries: c ? 1 : 0 }))}
         {check('triad-gate', L.gt, node.gateBefore === true, (c) => patch({ gateBefore: c }))}
         <div className="space-y-2 border-t border-triad-border pt-3">
           <h3 className="text-xs font-medium text-triad-text-1">{L.le}</h3>
@@ -264,7 +289,7 @@ export function TriadNodeInspectorDrawer(props: TriadNodeInspectorDrawerProps): 
   return (
     <SheetUI.Sheet open={node !== undefined} onOpenChange={(open) => open || onClose()}>
       <SheetUI.SheetContent side="right" className="w-[440px] max-w-[92vw]">
-        <SheetUI.SheetHeader className="sr-only">
+        <SheetUI.SheetHeader>
           <SheetUI.SheetTitle>{t('triad.inspector.title', 'Node inspector')}</SheetUI.SheetTitle>
           <SheetUI.SheetDescription>
             {t('triad.inspector.description', 'Inspect and edit the selected workflow node.')}

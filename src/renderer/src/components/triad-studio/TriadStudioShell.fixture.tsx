@@ -80,6 +80,7 @@ function makeSnapshot(overrides: Partial<TriadSnapshot> = {}): TriadSnapshot {
     runs: [],
     activeRunId: null,
     configDiagnostics: { loadFailed: false, warnings: [] },
+    detectedAgents: ['dsh', 'codebuddy', 'qoder-cn', 'claude'],
     ...overrides
   }
 }
@@ -288,15 +289,14 @@ const DUPLICATED_WARNING = 'roles.advisor.agent: unknown agent "gemini-cli"; res
 
 const LOAD_ERROR = 'Triad main process did not answer the snapshot request.'
 
-const settle = (ms = 150): Promise<void> =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
+const settle = (): Promise<void> =>
+  new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
 
 function clickFirst(selector: string, text?: string): void {
   const candidates = [...document.querySelectorAll(selector)]
   const target = text ? candidates.find((node) => node.textContent?.trim() === text) : candidates[0]
   if (target instanceof HTMLElement) {
+    target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
     target.click()
   }
 }
@@ -367,13 +367,9 @@ export const readyEmptyFolder = defineFixture({
   store: FOLDER_STORE,
   setup: () => boot({ snapshot: makeSnapshot({ seq: 2 }) }),
   interact: async () => {
-    const trigger = [...document.querySelectorAll('[data-slot="tabs-trigger"]')].find(
-      (node) => node.textContent?.trim() === 'Arena'
-    )
-    if (trigger instanceof HTMLElement) {
-      trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
-      trigger.click()
-    }
+    clickFirst('main [data-slot="tabs-list"] > [data-slot="tabs-trigger"]:last-child')
+    await settle()
+    clickFirst('aside [data-slot="tabs-list"] [data-slot="tabs-trigger"]:last-child')
     await settle()
   },
   render: () => <ShellFrame />
@@ -390,6 +386,10 @@ export const pipelineAwaitingGate = defineFixture({
         activeRunId: AWATING_GATE_RUN.id
       })
     }),
+  interact: async () => {
+    clickFirst('main [data-slot="tabs-list"] > [data-slot="tabs-trigger"]:last-child')
+    await settle()
+  },
   render: () => <ShellFrame />
 })
 
@@ -405,6 +405,8 @@ export const arenaWithSecurityDialog = defineFixture({
       })
     }),
   interact: async () => {
+    clickFirst('main [data-slot="tabs-list"] > [data-slot="tabs-trigger"]:last-child')
+    await settle()
     clickFirst('button[data-variant="destructive"]')
     await settle()
     clickFirst('#triad-cleanup-confirm-checkbox')
@@ -420,5 +422,9 @@ export const configDrawerUnconfirmed = defineFixture({
     boot({
       snapshot: makeSnapshot({ seq: 8, config: makeConfig({ confirmedByUser: false }) })
     }),
+  interact: async () => {
+    clickFirst('button[aria-pressed="false"]')
+    await settle()
+  },
   render: () => <ShellFrame />
 })

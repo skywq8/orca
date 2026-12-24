@@ -36142,8 +36142,34 @@
       "configDiagnosticsTitle": "Triad 配置需要处理",
       "configLoadFailed": "无法加载已保存的 Triad 配置；在文件修复之前，保存功能已被禁用。",
       "viewRuns": "运行",
+      "viewFlow": "流程",
       "viewDag": "DAG",
       "viewDiscuss": "讨论"
+    },
+    "sidebar": {
+      "title": "工作流",
+      "subtitle": "工作流模板与操作",
+      "addNode": "新建节点",
+      "newFlow": "新建空白流程",
+      "newFlowName": "新工作流",
+      "builtin": "内置工作流",
+      "saved": "已保存的工作流",
+      "savedEmpty": "尚未保存任何工作流。",
+      "deleteTemplate": "删除已保存的工作流",
+      "agents": "已检测到的 Agent",
+      "noAgents": "尚未检测到 Agent。",
+      "nodeCount": "{{count}} 个节点"
+    },
+    "workbench": {
+      "goalLabel": "运行目标",
+      "goalPlaceholder": "描述下一步运行的目标",
+      "runStep": "运行步骤",
+      "save": "保存",
+      "saved": "工作流已保存。",
+      "reset": "重置",
+      "addNode": "添加节点",
+      "reworkNoEdge": "此节点未关联循环边。",
+      "reworkRequested": "已请求返工。"
     },
     "web": {
       "desktopOnly": "Triad 模式需要使用 Orca 桌面应用。"

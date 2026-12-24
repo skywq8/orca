@@ -10,26 +10,49 @@ import {
 } from '@/components/ui/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useMediaQuery } from '@/hooks/use-media-query'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTriadPhase2Store } from '@/store/triad-studio/triad-phase2-store'
 import { useTriadStudioStore } from '@/store/triad-studio/triad-studio-store'
+import {
+  TRIAD_DAG_MAX_NODES,
+  createDefaultTriadDagTemplate,
+  type TriadDagTemplate
+} from '../../../../shared/triad-studio/triad-dag-contract'
+import { createTriadBuiltinWorkflowTemplates } from '../../../../shared/triad-studio/triad-workflow-templates'
 import { TriadArenaStage } from './TriadArenaStage'
 import { TriadConfigDrawer } from './TriadConfigDrawer'
-import { TriadDagView } from './TriadDagView'
 import { TriadDiscussView } from './TriadDiscussView'
 import { TriadDotWave } from './TriadDotWave'
 import { TriadPipelineStage } from './TriadPipelineStage'
 import { TriadRunSidebar } from './TriadRunSidebar'
 import { TriadTopbar } from './TriadTopbar'
-import {
-  buildTriadProjectOptions,
-  normalizeDetectedAgents,
-  resolveSelectedTriadProject
-} from './triad-studio-selectors'
+import { TriadWorkflowSidebar } from './TriadWorkflowSidebar'
+import { TriadWorkflowWorkbench } from './TriadWorkflowWorkbench'
+import { mergeTriadDetectedAgents } from './triad-flow-mapper'
+import { buildTriadProjectOptions, resolveSelectedTriadProject } from './triad-studio-selectors'
 
 const WIDE_QUERY = '(min-width: 80rem)'
 const SHEET_CLASS = 'w-[340px] max-w-[92vw]'
+const TABS = ['flow', 'discuss', 'runs'] as const
+
+function addWorkflowNode(template: TriadDagTemplate, t: Translate): TriadDagTemplate {
+  if (template.nodes.length >= TRIAD_DAG_MAX_NODES) {
+    return template
+  }
+  let index = template.nodes.length + 1
+  while (template.nodes.some((node) => node.id === `node-${index}`)) {
+    index += 1
+  }
+  const label = t('triad.dag.nodeHeading', 'Node {{index}}', { index })
+  return {
+    ...template,
+    nodes: [
+      ...template.nodes,
+      { id: `node-${index}`, label, kind: 'agent', dependsOn: [], worktreePolicy: 'isolated' }
+    ]
+  }
+}
 
 export default function TriadStudioShell(): React.JSX.Element {
   const t = useTranslate()
@@ -44,13 +67,18 @@ export default function TriadStudioShell(): React.JSX.Element {
   const refreshSnapshot = useTriadStudioStore((s) => s.refreshSnapshot)
   const ensureSubscribed = useTriadStudioStore((s) => s.ensureSubscribed)
   const subscribeLiveEvents = useTriadPhase2Store((s) => s.subscribeLiveEvents)
+  const resetDagStates = useTriadPhase2Store((s) => s.resetDagStates)
+  const deleteTemplate = useTriadPhase2Store((s) => s.deleteTemplate)
   const isWide = useMediaQuery(WIDE_QUERY)
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
-  const [configOpen, setConfigOpen] = useState(true)
+  const [configOpen, setConfigOpen] = useState(false)
   const [runsSheetOpen, setRunsSheetOpen] = useState(false)
   const [configSheetOpen, setConfigSheetOpen] = useState(false)
-  const [view, setView] = useState<string>('runs')
+  const [view, setView] = useState<string>('flow')
+  const [template, setTemplate] = useState<TriadDagTemplate>(
+    () => createTriadBuiltinWorkflowTemplates()[0] ?? createDefaultTriadDagTemplate()
+  )
 
   useEffect(() => {
     const unsubscribe = ensureSubscribed()
@@ -69,8 +97,8 @@ export default function TriadStudioShell(): React.JSX.Element {
   )
   const selectedProject = resolveSelectedTriadProject(projects, selectedProjectId, activeRepoId)
   const detectedAgents = useMemo(
-    () => normalizeDetectedAgents(detectedAgentIds),
-    [detectedAgentIds]
+    () => mergeTriadDetectedAgents(detectedAgentIds, snapshot?.detectedAgents),
+    [detectedAgentIds, snapshot?.detectedAgents]
   )
   const roles = snapshot?.config.roles ?? null
   const diagnostics = snapshot?.configDiagnostics
@@ -93,15 +121,63 @@ export default function TriadStudioShell(): React.JSX.Element {
       setConfigSheetOpen(true)
     }
   }
+  const handleSelectTemplate = (next: TriadDagTemplate): void => {
+    setTemplate(next)
+    setView('flow')
+    resetDagStates()
+  }
+  const handleAddNode = (): void => setTemplate((current) => addWorkflowNode(current, t))
+  const handleNewTemplate = (): void => {
+    setTemplate({
+      version: 1,
+      id: `workflow-${Date.now().toString(36)}`,
+      name: t('triad.sidebar.newFlowName', 'New workflow'),
+      maxConcurrency: 1,
+      nodes: []
+    })
+    setView('flow')
+    resetDagStates()
+  }
+  const handleDeleteTemplate = async (templateId: string): Promise<void> => {
+    const result = await deleteTemplate(templateId)
+    if (!result.ok || template.id !== templateId) {
+      return
+    }
+    setTemplate(createTriadBuiltinWorkflowTemplates()[0] ?? createDefaultTriadDagTemplate())
+    resetDagStates()
+  }
+  const handleSwitchView = (next: string): void => {
+    setView(next === 'dag' ? 'flow' : next)
+  }
+  const tabLabels: Record<string, string> = {
+    flow: t('triad.shell.viewFlow', 'Flow'),
+    discuss: t('triad.shell.viewDiscuss', 'Discuss'),
+    runs: t('triad.shell.viewRuns', 'Runs'),
+    dag: t('triad.shell.viewDag', 'DAG')
+  }
 
-  const runSidebar = (
-    <TriadRunSidebar
-      selectedProject={selectedProject}
-      detectedAgents={detectedAgents}
-      selectedRunId={selectedRun?.id ?? null}
-      onSelectRun={handleSelectRun}
-    />
-  )
+  const leftSidebar =
+    view === 'flow' ? (
+      <TriadWorkflowSidebar
+        template={template}
+        detectedAgents={detectedAgents}
+        onSelectTemplate={handleSelectTemplate}
+        onAddNode={handleAddNode}
+        onNewTemplate={handleNewTemplate}
+        onDeleteTemplate={(templateId) => void handleDeleteTemplate(templateId)}
+      />
+    ) : (
+      <TriadRunSidebar
+        selectedProject={selectedProject}
+        detectedAgents={detectedAgents}
+        selectedRunId={selectedRun?.id ?? null}
+        onSelectRun={handleSelectRun}
+      />
+    )
+  const mainClass =
+    view === 'flow'
+      ? 'mx-auto flex w-full min-w-0 flex-col gap-4 p-4'
+      : 'mx-auto flex w-full max-w-5xl flex-col gap-4 p-4'
 
   return (
     <div
@@ -120,7 +196,7 @@ export default function TriadStudioShell(): React.JSX.Element {
         />
         <div className="flex min-h-0 flex-1">
           {ready && isWide ? (
-            <div className="flex w-[280px] shrink-0 flex-col">{runSidebar}</div>
+            <div className="flex w-[280px] shrink-0 flex-col">{leftSidebar}</div>
           ) : null}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {loading ? (
@@ -162,7 +238,7 @@ export default function TriadStudioShell(): React.JSX.Element {
               </div>
             ) : (
               <ScrollArea className="min-h-0 flex-1">
-                <main className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4">
+                <main className={mainClass}>
                   {diagnostics && (diagnostics.loadFailed || diagnostics.warnings.length > 0) ? (
                     <div
                       role="alert"
@@ -191,12 +267,26 @@ export default function TriadStudioShell(): React.JSX.Element {
                   ) : null}
                   <Tabs value={view} onValueChange={setView}>
                     <TabsList>
-                      <TabsTrigger value="runs">{t('triad.shell.viewRuns', 'Runs')}</TabsTrigger>
-                      <TabsTrigger value="dag">{t('triad.shell.viewDag', 'DAG')}</TabsTrigger>
-                      <TabsTrigger value="discuss">
-                        {t('triad.shell.viewDiscuss', 'Discuss')}
-                      </TabsTrigger>
+                      {TABS.map((value) => (
+                        <TabsTrigger key={value} value={value}>
+                          {tabLabels[value]}
+                        </TabsTrigger>
+                      ))}
                     </TabsList>
+                    <TabsContent value="flow">
+                      <TriadWorkflowWorkbench
+                        key={template.id}
+                        template={template}
+                        onChangeTemplate={setTemplate}
+                        onAddNode={handleAddNode}
+                      />
+                    </TabsContent>
+                    <TabsContent value="discuss">
+                      <TriadDiscussView
+                        selectedProject={selectedProject}
+                        detectedAgents={detectedAgents}
+                      />
+                    </TabsContent>
                     <TabsContent value="runs">
                       {selectedRun?.mode === 'arena' ? (
                         <TriadArenaStage run={selectedRun} />
@@ -204,18 +294,9 @@ export default function TriadStudioShell(): React.JSX.Element {
                         <TriadPipelineStage
                           run={selectedRun}
                           roles={roles}
-                          onSwitchView={setView}
+                          onSwitchView={handleSwitchView}
                         />
                       )}
-                    </TabsContent>
-                    <TabsContent value="dag">
-                      <TriadDagView />
-                    </TabsContent>
-                    <TabsContent value="discuss">
-                      <TriadDiscussView
-                        selectedProject={selectedProject}
-                        detectedAgents={detectedAgents}
-                      />
                     </TabsContent>
                   </Tabs>
                 </main>
@@ -234,12 +315,18 @@ export default function TriadStudioShell(): React.JSX.Element {
           <Sheet open={runsSheetOpen} onOpenChange={setRunsSheetOpen}>
             <SheetContent side="left" className={SHEET_CLASS}>
               <SheetHeader className="sr-only">
-                <SheetTitle>{t('triad.sheet.runsTitle', 'Runs')}</SheetTitle>
+                <SheetTitle>
+                  {view === 'flow'
+                    ? t('triad.sidebar.title', 'Workflows')
+                    : t('triad.sheet.runsTitle', 'Runs')}
+                </SheetTitle>
                 <SheetDescription>
-                  {t('triad.sheet.runsDescription', 'Run history and launcher')}
+                  {view === 'flow'
+                    ? t('triad.sidebar.subtitle', 'Workflow templates and actions')
+                    : t('triad.sheet.runsDescription', 'Run history and launcher')}
                 </SheetDescription>
               </SheetHeader>
-              {runSidebar}
+              {leftSidebar}
             </SheetContent>
           </Sheet>
           <Sheet open={configSheetOpen} onOpenChange={setConfigSheetOpen}>

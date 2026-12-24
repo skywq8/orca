@@ -247,13 +247,14 @@ export function TriadFlowCanvas({
           </SelectContent>
         </Select>
       </div>
-      <div className="h-[420px] min-h-0 w-full overflow-hidden rounded-lg border border-triad-border bg-triad-bg">
+      <div className="h-[560px] min-h-0 w-full overflow-hidden rounded-lg border border-triad-border bg-triad-bg">
         <ReactFlow<TriadFlowNode, Edge>
           key={fitRevision}
           nodes={nodes}
           edges={graph.edges}
           nodeTypes={NODE_TYPES}
           fitView
+          fitViewOptions={{ padding: 0.24 }}
           minZoom={0.35}
           maxZoom={1.75}
           nodesDraggable={!busy}
@@ -269,7 +270,14 @@ export function TriadFlowCanvas({
             size={1}
             color="var(--triad-border-strong)"
           />
-          <MiniMap pannable zoomable nodeColor="var(--triad-beam)" maskColor="var(--triad-panel)" />
+          {nodes.length >= 6 ? (
+            <MiniMap
+              pannable
+              zoomable
+              nodeColor="var(--triad-beam)"
+              maskColor="var(--triad-panel)"
+            />
+          ) : null}
           <Controls showInteractive={false} />
         </ReactFlow>
       </div>

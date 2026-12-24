@@ -36240,8 +36240,34 @@
       "configDiagnosticsTitle": "Triad config needs attention",
       "configLoadFailed": "The saved Triad config could not be loaded; saving is disabled until the file is fixed.",
       "viewRuns": "Runs",
+      "viewFlow": "Flow",
       "viewDag": "DAG",
       "viewDiscuss": "Discuss"
+    },
+    "sidebar": {
+      "title": "Workflows",
+      "subtitle": "Workflow templates and actions",
+      "addNode": "New node",
+      "newFlow": "New blank flow",
+      "newFlowName": "New workflow",
+      "builtin": "Built-in workflows",
+      "saved": "Saved workflows",
+      "savedEmpty": "No saved workflows yet.",
+      "deleteTemplate": "Delete saved workflow",
+      "agents": "Detected agents",
+      "noAgents": "No agents detected yet.",
+      "nodeCount": "{{count}} nodes"
+    },
+    "workbench": {
+      "goalLabel": "Run goal",
+      "goalPlaceholder": "Describe the goal for the next run step",
+      "runStep": "Run step",
+      "save": "Save",
+      "saved": "Workflow saved.",
+      "reset": "Reset",
+      "addNode": "Add node",
+      "reworkNoEdge": "No loop edge is attached to this node.",
+      "reworkRequested": "Rework requested."
     },
     "web": {
       "desktopOnly": "Triad Mode requires the Orca desktop app."

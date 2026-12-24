@@ -36203,8 +36203,34 @@
       "configDiagnosticsTitle": "Triad 設定需要處理",
       "configLoadFailed": "無法載入已儲存的 Triad 設定；在檔案修復之前，儲存功能已停用。",
       "viewRuns": "執行",
+      "viewFlow": "流程",
       "viewDag": "DAG",
       "viewDiscuss": "討論"
+    },
+    "sidebar": {
+      "title": "工作流程",
+      "subtitle": "工作流程範本與操作",
+      "addNode": "新增節點",
+      "newFlow": "新增空白流程",
+      "newFlowName": "新增工作流程",
+      "builtin": "內建工作流程",
+      "saved": "已儲存的工作流程",
+      "savedEmpty": "尚未儲存任何工作流程。",
+      "deleteTemplate": "刪除已儲存的工作流程",
+      "agents": "已偵測到的 Agent",
+      "noAgents": "尚未偵測到 Agent。",
+      "nodeCount": "{{count}} 個節點"
+    },
+    "workbench": {
+      "goalLabel": "執行目標",
+      "goalPlaceholder": "描述下一步執行的目標",
+      "runStep": "執行步驟",
+      "save": "儲存",
+      "saved": "工作流程已儲存。",
+      "reset": "重設",
+      "addNode": "新增節點",
+      "reworkNoEdge": "此節點未關聯迴圈邊。",
+      "reworkRequested": "已請求重工。"
     },
     "web": {
       "desktopOnly": "Triad 模式需要使用 Orca 桌面應用程式。"
