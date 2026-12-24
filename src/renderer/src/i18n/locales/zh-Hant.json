@@ -36320,7 +36320,9 @@
     "quota": {
       "label": "供應商配額",
       "itemAria": "{{provider}} 配額：{{detail}}",
-      "refresh": "重新整理配額"
+      "refresh": "重新整理配額",
+      "showAll": "全部供應商配額",
+      "refreshProvider": "重新整理 {{provider}} 配額"
     },
     "folderBlocked": "競技場需要 Git 存放庫。",
     "launcher": {

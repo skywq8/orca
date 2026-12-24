@@ -104,6 +104,7 @@ import type {
 import type { TriadPreloadApi } from '../shared/triad-studio/triad-types'
 import type { TriadPhase2PreloadApi } from '../shared/triad-studio/triad-phase2-channels'
 import type { TriadLivePreloadApi } from '../shared/triad-studio/triad-live-bridge-contract'
+import type { TriadPlaybookMetaPreloadApi } from '../shared/triad-studio/triad-playbook-channels'
 
 // Flattens contracts that share one PreloadApi key: an intersection is not type-identical to the flat shape.
 type Merged<T> = { [K in keyof T]: T[K] }
@@ -231,6 +232,7 @@ export type PreloadApi = {
   triad: TriadPreloadApi
   triadPhase2: TriadPhase2PreloadApi
   triadLive: TriadLivePreloadApi
+  triadPlaybookMeta: TriadPlaybookMetaPreloadApi
 }
 
 declare global {

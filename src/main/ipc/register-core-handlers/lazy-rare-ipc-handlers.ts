@@ -1,6 +1,7 @@
 import type { Store } from '../../persistence/loading-store/store'
 import { TRIAD_IPC_HANDLE_CHANNELS } from '../../../shared/triad-studio/triad-channels'
 import { TRIAD_PHASE2_IPC_HANDLE_CHANNELS } from '../../../shared/triad-studio/triad-phase2-channels'
+import { TRIAD_PLAYBOOK_META_IPC_HANDLE_CHANNELS } from '../../../shared/triad-studio/triad-playbook-channels'
 import { TRIAD_MARK_MANUAL_NODE_COMPLETED_CHANNEL } from '../../../shared/triad-studio/triad-live-bridge-contract'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
@@ -82,5 +83,10 @@ export function registerLazyRareIpcHandlers(store: Store): void {
     const { registerDefaultTriadLiveIpcHandlers } =
       await import('../../triad-studio/triad-live-ipc')
     await registerDefaultTriadLiveIpcHandlers(ipc)
+  })
+  registerLazyIpcHandleGroup(TRIAD_PLAYBOOK_META_IPC_HANDLE_CHANNELS, async (ipc) => {
+    const { registerDefaultTriadPlaybookMetaIpcHandlers } =
+      await import('../../triad-studio/triad-playbook-meta-ipc')
+    await registerDefaultTriadPlaybookMetaIpcHandlers(ipc)
   })
 }

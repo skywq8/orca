@@ -6,6 +6,7 @@ import { Dialog } from 'radix-ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
+import { useTriadStudioStore } from '@/store/triad-studio/triad-studio-store'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import SidebarToolbar from './SidebarToolbar'
 import {
@@ -33,6 +34,7 @@ afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   useAppStore.setState(useAppStore.getInitialState(), true)
+  useTriadStudioStore.setState({ triadModeOpen: false })
 })
 
 function seedEligible(): void {
@@ -471,6 +473,22 @@ it('ignores a hover that starts just before the hint ends, through its fade-out 
   hoverBoardButton()
   expect(boardLabel()?.textContent).toBe('Workspace board')
   expect(boardButton().getAttribute('aria-describedby')).toBe(boardLabel()?.id)
+})
+
+it('hides the moved hint while Triad mode is open and restores it after leaving', () => {
+  seedEligible()
+  act(() => {
+    useTriadStudioStore.setState({ triadModeOpen: true })
+  })
+  render(<Harness />)
+  advance(WORKSPACE_BOARD_MOVED_HINT_DURATION_MS * 2)
+  expect(hintBubble()).toBeNull()
+  expect(seenKey()).toBeNull()
+
+  act(() => {
+    useTriadStudioStore.setState({ triadModeOpen: false })
+  })
+  expect(hintShowing()).toBe(true)
 })
 
 it('does not show again once seen', () => {

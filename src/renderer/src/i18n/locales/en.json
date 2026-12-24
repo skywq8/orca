@@ -36357,7 +36357,9 @@
     "quota": {
       "label": "Provider quota",
       "itemAria": "{{provider}} quota: {{detail}}",
-      "refresh": "Refresh quota"
+      "refresh": "Refresh quota",
+      "showAll": "All provider quotas",
+      "refreshProvider": "Refresh {{provider}} quota"
     },
     "folderBlocked": "Arena requires a Git repository.",
     "launcher": {

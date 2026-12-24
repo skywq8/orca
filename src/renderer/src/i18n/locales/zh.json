@@ -36259,7 +36259,9 @@
     "quota": {
       "label": "提供方额度",
       "itemAria": "{{provider}} 额度：{{detail}}",
-      "refresh": "刷新额度"
+      "refresh": "刷新额度",
+      "showAll": "全部提供方额度",
+      "refreshProvider": "刷新 {{provider}} 额度"
     },
     "folderBlocked": "竞技场需要 Git 仓库。",
     "launcher": {
