@@ -36273,7 +36273,13 @@
     },
     "flow": {
       "semiAuto": "半自動",
-      "fullAuto": "全自動"
+      "fullAuto": "全自動",
+      "conditionManual": "手動",
+      "conditionOnReject": "被拒絕時",
+      "conditionOnFailure": "失敗時",
+      "loopCount": "迴圈迭代",
+      "worktree": "工作樹",
+      "templateSelect": "工作流程範本"
     },
     "pipeline": {
       "approve": "核准門禁",
@@ -36394,6 +36400,34 @@
       "archiveHint": "{{count}} 個討論串（軟上限 {{limit}}）。請考慮封存舊討論串。",
       "mentionHint": "點擊插入 @代理程式",
       "unknownMentions": "未偵測到且不會派送：{{agents}}"
+    },
+    "inspector": {
+      "roleLabel": "角色標籤",
+      "policyIsolated": "隔離工作樹",
+      "policyShared": "共用工作樹",
+      "loopEdges": "迴圈邊",
+      "loopFrom": "起始節點",
+      "loopTo": "目標節點",
+      "loopCondition": "條件",
+      "loopMaxIterations": "最大迭代次數",
+      "addLoopEdge": "新增迴圈邊",
+      "removeLoopEdge": "移除迴圈邊",
+      "noLoopEdges": "尚無迴圈邊。",
+      "requestRework": "請求手動重工",
+      "title": "節點檢查器",
+      "description": "檢查並編輯所選工作流程節點。"
+    },
+    "shade": {
+      "title": "團隊即時會話",
+      "teamStrip": "團隊狀態",
+      "expand": "展開即時會話",
+      "collapse": "收合即時會話",
+      "loading": "正在載入會話…",
+      "emptyTitle": "尚無即時會話",
+      "emptyBody": "執行此節點以啟動會話。最新摘要會顯示於此。",
+      "latestSummary": "最新摘要",
+      "noSummary": "此節點尚未回報摘要。",
+      "openInOrca": "在 Orca 終端機中開啟"
     }
   },
   "agentHooks": {

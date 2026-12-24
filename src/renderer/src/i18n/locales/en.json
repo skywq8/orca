@@ -36310,7 +36310,13 @@
     },
     "flow": {
       "semiAuto": "Semi auto",
-      "fullAuto": "Full auto"
+      "fullAuto": "Full auto",
+      "conditionManual": "Manual",
+      "conditionOnReject": "On reject",
+      "conditionOnFailure": "On failure",
+      "loopCount": "Loop iterations",
+      "worktree": "Worktree",
+      "templateSelect": "Workflow template"
     },
     "pipeline": {
       "approve": "Approve gate",
@@ -36431,6 +36437,34 @@
       "archiveHint": "{{count}} threads (soft limit {{limit}}). Consider archiving old ones.",
       "mentionHint": "Insert @agent",
       "unknownMentions": "Not detected and won't be dispatched: {{agents}}"
+    },
+    "inspector": {
+      "roleLabel": "Role label",
+      "policyIsolated": "Isolated worktree",
+      "policyShared": "Shared worktree",
+      "loopEdges": "Loop edges",
+      "loopFrom": "From node",
+      "loopTo": "To node",
+      "loopCondition": "Condition",
+      "loopMaxIterations": "Max iterations",
+      "addLoopEdge": "Add loop edge",
+      "removeLoopEdge": "Remove loop edge",
+      "noLoopEdges": "No loop edges yet.",
+      "requestRework": "Request manual rework",
+      "title": "Node inspector",
+      "description": "Inspect and edit the selected workflow node."
+    },
+    "shade": {
+      "title": "Team live session",
+      "teamStrip": "Team status",
+      "expand": "Expand live session",
+      "collapse": "Collapse live session",
+      "loading": "Loading session…",
+      "emptyTitle": "No live session yet",
+      "emptyBody": "Run this node to start a session. Its latest summary appears here.",
+      "latestSummary": "Latest summary",
+      "noSummary": "No summary reported for this node yet.",
+      "openInOrca": "Open in Orca terminal"
     }
   },
   "agentHooks": {

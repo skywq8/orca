@@ -14,7 +14,7 @@ import {
   type TriadDeliveryRuntime
 } from './triad-dual-channel-delivery'
 import type { TriadLiveSessionBridge } from './triad-live-event-bus'
-import { resolveNodeModelOptions } from './triad-launch-options'
+import { buildTriadLaunchOptions, resolveNodeModelOptions } from './triad-launch-options'
 import type {
   TriadMentionDeliverToTarget,
   TriadMentionTargetRequest
@@ -206,9 +206,11 @@ export function createTriadLiveRuntime(deps: TriadLiveRuntimeDeps): TriadLiveRun
     const surfaces = wrapSurfaceFactoryWithCapture(baseFactory, (value) => {
       capture.value = value
     })
-    const roles = deps.getRoles === undefined ? null : await deps.getRoles()
+    const roles = deps.getRoles === undefined ? null : await deps.getRoles().catch(() => null)
     const launchOptions =
-      roles === null ? undefined : resolveNodeModelOptions(execution.node, roles)
+      roles === null
+        ? buildTriadLaunchOptions(execution.node)
+        : resolveNodeModelOptions(execution.node, roles)
     const outcome = await deliverTriadInitialTurn({
       runtime,
       worktreeId,

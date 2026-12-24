@@ -69,6 +69,8 @@ export function createTriadOrchestrationFacade(options: {
   const runs = new Map<string, TriadRunRecord>()
   let activeRunId: string | null = null
   let loadingPromise: Promise<void> | null = null
+  let cachedAgents: { at: number; agents: string[] } | null = null
+  let detectPromise: Promise<string[]> | null = null
   const activeCleanups = new Set<string>()
 
   const load = async (): Promise<void> => {
@@ -105,13 +107,17 @@ export function createTriadOrchestrationFacade(options: {
   return {
     async getSnapshot(): Promise<TriadSnapshot> {
       await load()
-      const detectedAgents = await adapter.detectAgents().catch(() => [])
+      if (cachedAgents === null || now() - cachedAgents.at >= 10_000) {
+        detectPromise ??= adapter.detectAgents().finally(() => (detectPromise = null))
+        const agents = await detectPromise.catch(() => null)
+        cachedAgents = agents === null ? null : { at: now(), agents }
+      }
       return {
         seq,
         config,
         runs: Array.from(runs.values()),
         activeRunId,
-        detectedAgents: normalizeDetectedAgents(detectedAgents),
+        detectedAgents: normalizeDetectedAgents(cachedAgents === null ? [] : cachedAgents.agents),
         configDiagnostics: { ...diagnostics, warnings: [...diagnostics.warnings] }
       }
     },

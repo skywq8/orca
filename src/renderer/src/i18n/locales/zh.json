@@ -36212,7 +36212,13 @@
     },
     "flow": {
       "semiAuto": "半自动",
-      "fullAuto": "全自动"
+      "fullAuto": "全自动",
+      "conditionManual": "手动",
+      "conditionOnReject": "被拒绝时",
+      "conditionOnFailure": "失败时",
+      "loopCount": "循环迭代",
+      "worktree": "工作树",
+      "templateSelect": "工作流模板"
     },
     "pipeline": {
       "approve": "批准门禁",
@@ -36333,6 +36339,34 @@
       "archiveHint": "{{count}} 个对话（软上限 {{limit}}）。请考虑归档旧对话。",
       "mentionHint": "点击插入 @智能体",
       "unknownMentions": "未检测到且不会派发：{{agents}}"
+    },
+    "inspector": {
+      "roleLabel": "角色标签",
+      "policyIsolated": "隔离工作树",
+      "policyShared": "共享工作树",
+      "loopEdges": "循环边",
+      "loopFrom": "起始节点",
+      "loopTo": "目标节点",
+      "loopCondition": "条件",
+      "loopMaxIterations": "最大迭代次数",
+      "addLoopEdge": "添加循环边",
+      "removeLoopEdge": "移除循环边",
+      "noLoopEdges": "暂无循环边。",
+      "requestRework": "请求手动返工",
+      "title": "节点检查器",
+      "description": "检查并编辑所选工作流节点。"
+    },
+    "shade": {
+      "title": "团队实时会话",
+      "teamStrip": "团队状态",
+      "expand": "展开实时会话",
+      "collapse": "折叠实时会话",
+      "loading": "正在加载会话…",
+      "emptyTitle": "暂无实时会话",
+      "emptyBody": "运行此节点以启动会话。最新摘要将显示在此处。",
+      "latestSummary": "最新摘要",
+      "noSummary": "此节点尚未报告摘要。",
+      "openInOrca": "在 Orca 终端中打开"
     }
   },
   "agentHooks": {

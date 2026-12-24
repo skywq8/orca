@@ -7,6 +7,7 @@ import type { AgentLaunchSurfaceFactory } from '../agent-launch/agent-launch-sur
 import type { IpcHandleListener, IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type {
   TriadDagLoopEdge,
+  TriadDagNode,
   TriadDagNodeRuntimeState,
   TriadDagTemplate
 } from '../../shared/triad-studio/triad-dag-contract'
@@ -21,6 +22,8 @@ import {
   normalizeDetectedAgents,
   resolveNodeModelOptions
 } from './triad-launch-options'
+import { createTriadLiveSessionBridge } from './triad-live-event-bus'
+import { createTriadLiveRuntime, type TriadLiveRuntimeDeps } from './triad-live-runtime'
 import { createTriadOrchestrationFacade } from './triad-orchestration-facade'
 import { deliverTriadInitialTurn, type TriadDeliveryRuntime } from './triad-dual-channel-delivery'
 import {
@@ -374,6 +377,88 @@ function snapshotAdapter(detectAgents: () => Promise<string[]>): TriadOrchestrat
   }
 }
 
+describe('Triad live runtime explicit model options', () => {
+  it('forwards node model and effort when getRoles is missing or rejects', async () => {
+    const calls: StructuredArgs[] = []
+    const surfaces: AgentLaunchSurfaceFactory = {
+      createStructuredSession: async (args) => {
+        calls.push(args)
+        return {
+          sessionId: `sess-${calls.length}`,
+          handle: `h-${calls.length}`,
+          fence: 1,
+          ...(args.firstMessage
+            ? { firstMessage: { clientMessageId: args.firstMessage.clientMessageId } }
+            : {})
+        }
+      },
+      createTerminalAgent: async () => {
+        throw new Error('terminal surface must not be called')
+      }
+    }
+    const baseDeps: TriadLiveRuntimeDeps = {
+      getDeliveryRuntime: () => ({
+        getStructuredAgentSessionCreateSupport: async () => ({ supported: true })
+      }),
+      getFollowUpHost: () => null,
+      adapter: {
+        provisionWorktree: async () => ({
+          ok: false,
+          code: 'not_used',
+          message: 'Shared nodes do not provision worktrees.'
+        })
+      },
+      createSurfaceFactory: () => surfaces,
+      resolveWorktreeTarget: async () => ({ projectId: 'p-1', worktreeId: 'wt-1' }),
+      resolveThreadProjectId: async () => null,
+      liveBus: createTriadLiveSessionBridge({
+        getHost: () => null,
+        onHostChanged: () => () => {},
+        emit: () => {},
+        readLatestAssistantText: async () => null,
+        threadStore: { appendMessage: async (message) => ({ ok: true, value: message }) }
+      })
+    }
+    const runtimeWithoutRoles = createTriadLiveRuntime(baseDeps)
+    const runtimeWithFailingRoles = createTriadLiveRuntime({
+      ...baseDeps,
+      getRoles: async () => {
+        throw new Error('roles unavailable')
+      }
+    })
+    const node: TriadDagNode = {
+      id: 'plan',
+      label: 'Plan',
+      kind: 'agent',
+      agent: 'coordinator',
+      model: ' claude-sonnet-4-6 ',
+      reasoningEffort: ' high ',
+      dependsOn: [],
+      worktreePolicy: 'shared'
+    }
+    const first = await runtimeWithoutRoles.runDagNode({
+      runId: 'run-model-1',
+      node,
+      agent: 'claude',
+      operationId: 'op-model-1',
+      attemptCount: 0
+    })
+    const second = await runtimeWithFailingRoles.runDagNode({
+      runId: 'run-model-2',
+      node,
+      agent: 'claude',
+      operationId: 'op-model-2',
+      attemptCount: 0
+    })
+    expect(first.status).toBe('journaled')
+    expect(second.status).toBe('journaled')
+    expect(calls.map((call) => call.options)).toEqual([
+      { model: 'claude-sonnet-4-6', effort: 'high' },
+      { model: 'claude-sonnet-4-6', effort: 'high' }
+    ])
+  })
+})
+
 describe('triad-orchestration-facade detectedAgents snapshot', () => {
   it('normalizes detected agents and degrades to an empty list when detection rejects', async () => {
     const dir = await makeTempDir('triad-phase8a-facade-')
@@ -393,6 +478,91 @@ describe('triad-orchestration-facade detectedAgents snapshot', () => {
     })
     const snapshot = await failingFacade.getSnapshot()
     expect(snapshot.detectedAgents).toEqual([])
+  })
+
+  it('caches detections for 10s and refreshes at the TTL boundary', async () => {
+    const dir = await makeTempDir('triad-phase8a-facade-ttl-')
+    const configStore = createTriadConfigStore(join(dir, 'config.json'))
+    let now = 5000
+    let calls = 0
+    const facade = createTriadOrchestrationFacade({
+      configStore,
+      adapter: {
+        ...snapshotAdapter(async () => {
+          calls += 1
+          return calls === 1 ? [' claude ', 'codex'] : ['antigravity']
+        }),
+        now: () => now
+      },
+      emitEvent: () => {}
+    })
+    expect((await facade.getSnapshot()).detectedAgents).toEqual(['claude', 'codex'])
+    expect(calls).toBe(1)
+    now = 14999
+    expect((await facade.getSnapshot()).detectedAgents).toEqual(['claude', 'codex'])
+    expect(calls).toBe(1)
+    now = 15000
+    expect((await facade.getSnapshot()).detectedAgents).toEqual(['antigravity'])
+    expect(calls).toBe(2)
+  })
+
+  it('coalesces concurrent detectAgents probes into one call', async () => {
+    const dir = await makeTempDir('triad-phase8a-facade-coalesce-')
+    const configStore = createTriadConfigStore(join(dir, 'config.json'))
+    let calls = 0
+    let release: (agents: string[]) => void = () => {}
+    let notifyStarted: () => void = () => {}
+    const started = new Promise<void>((resolve) => {
+      notifyStarted = resolve
+    })
+    const pending = new Promise<string[]>((resolve) => {
+      release = resolve
+    })
+    const facade = createTriadOrchestrationFacade({
+      configStore,
+      adapter: {
+        ...snapshotAdapter(() => {
+          calls += 1
+          notifyStarted()
+          return pending
+        }),
+        now: () => 7000
+      },
+      emitEvent: () => {}
+    })
+    const first = facade.getSnapshot()
+    const second = facade.getSnapshot()
+    await started
+    release([' claude ', 'codex', 'claude'])
+    const snapshots = await Promise.all([first, second])
+    expect(calls).toBe(1)
+    expect(snapshots.map((snapshot) => snapshot.detectedAgents)).toEqual([
+      ['claude', 'codex'],
+      ['claude', 'codex']
+    ])
+  })
+
+  it('does not cache rejected detections and retries on the next snapshot', async () => {
+    const dir = await makeTempDir('triad-phase8a-facade-retry-')
+    const configStore = createTriadConfigStore(join(dir, 'config.json'))
+    let calls = 0
+    const facade = createTriadOrchestrationFacade({
+      configStore,
+      adapter: {
+        ...snapshotAdapter(async () => {
+          calls += 1
+          if (calls === 1) {
+            throw new Error('detection failed')
+          }
+          return [' codex ']
+        }),
+        now: () => 9000
+      },
+      emitEvent: () => {}
+    })
+    expect((await facade.getSnapshot()).detectedAgents).toEqual([])
+    expect((await facade.getSnapshot()).detectedAgents).toEqual(['codex'])
+    expect(calls).toBe(2)
   })
 })
 
