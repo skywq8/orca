@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
@@ -13,18 +13,25 @@ import { useMediaQuery } from '@/hooks/use-media-query'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTriadPhase2Store } from '@/store/triad-studio/triad-phase2-store'
+import { useTriadPlaybookMetaStore } from '@/store/triad-studio/triad-playbook-meta-store'
 import { useTriadStudioStore } from '@/store/triad-studio/triad-studio-store'
 import {
   TRIAD_DAG_MAX_NODES,
   createDefaultTriadDagTemplate,
   type TriadDagTemplate
 } from '../../../../shared/triad-studio/triad-dag-contract'
+import {
+  duplicateTriadPlaybook,
+  type TriadPlaybookDocument,
+  type TriadPlaybookMeta
+} from '../../../../shared/triad-studio/triad-playbook-meta'
 import { createTriadBuiltinWorkflowTemplates } from '../../../../shared/triad-studio/triad-workflow-templates'
 import { TriadArenaStage } from './TriadArenaStage'
 import { TriadConfigDrawer } from './TriadConfigDrawer'
 import { TriadDiscussView } from './TriadDiscussView'
 import { TriadDotWave } from './TriadDotWave'
 import { TriadPipelineStage } from './TriadPipelineStage'
+import { TriadPlaybookDialog } from './TriadPlaybookDialog'
 import { TriadRunSidebar } from './TriadRunSidebar'
 import { TriadTopbar } from './TriadTopbar'
 import { TriadWorkflowSidebar } from './TriadWorkflowSidebar'
@@ -35,6 +42,9 @@ import { buildTriadProjectOptions, resolveSelectedTriadProject } from './triad-s
 const WIDE_QUERY = '(min-width: 80rem)'
 const SHEET_CLASS = 'w-[340px] max-w-[92vw]'
 const TABS = ['flow', 'discuss', 'runs'] as const
+
+type PlaybookDialogKind = 'edit' | 'export' | 'import' | 'saveAs'
+type PlaybookDialogState = { kind: PlaybookDialogKind; template: TriadDagTemplate | undefined }
 
 function addWorkflowNode(template: TriadDagTemplate, t: Translate): TriadDagTemplate {
   if (template.nodes.length >= TRIAD_DAG_MAX_NODES) {
@@ -54,6 +64,13 @@ function addWorkflowNode(template: TriadDagTemplate, t: Translate): TriadDagTemp
   }
 }
 
+function unwrapGuard<T>(result: { ok: true; value: T } | { ok: false; message: string }): T {
+  if (!result.ok) {
+    throw new Error(result.message)
+  }
+  return result.value
+}
+
 export default function TriadStudioShell(): React.JSX.Element {
   const t = useTranslate()
   const repos = useAppStoreKey('repos')
@@ -69,7 +86,14 @@ export default function TriadStudioShell(): React.JSX.Element {
   const subscribeLiveEvents = useTriadPhase2Store((s) => s.subscribeLiveEvents)
   const resetDagStates = useTriadPhase2Store((s) => s.resetDagStates)
   const deleteTemplate = useTriadPhase2Store((s) => s.deleteTemplate)
+  const templates = useTriadPhase2Store((s) => s.templates)
+  const saveTemplate = useTriadPhase2Store((s) => s.saveTemplate)
+  const metaMap = useTriadPlaybookMetaStore((s) => s.metaMap)
+  const savePlaybookMeta = useTriadPlaybookMetaStore((s) => s.savePlaybookMeta)
+  const deletePlaybookMeta = useTriadPlaybookMetaStore((s) => s.deletePlaybookMeta)
   const isWide = useMediaQuery(WIDE_QUERY)
+  const defaultAppliedRef = useRef(false)
+  const [dialog, setDialog] = useState<PlaybookDialogState | null>(null)
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
   const [configOpen, setConfigOpen] = useState(false)
@@ -83,6 +107,8 @@ export default function TriadStudioShell(): React.JSX.Element {
   useEffect(() => {
     const unsubscribe = ensureSubscribed()
     void refreshSnapshot()
+    void useTriadPhase2Store.getState().loadTemplates()
+    void useTriadPlaybookMetaStore.getState().loadPlaybookMeta()
     return unsubscribe
   }, [ensureSubscribed, refreshSnapshot])
 
@@ -91,15 +117,23 @@ export default function TriadStudioShell(): React.JSX.Element {
     return unsubscribeLive
   }, [subscribeLiveEvents])
 
-  const projects = useMemo(
-    () => buildTriadProjectOptions(repos, folderWorkspaces),
-    [repos, folderWorkspaces]
-  )
-  const selectedProject = resolveSelectedTriadProject(projects, selectedProjectId, activeRepoId)
-  const detectedAgents = useMemo(
-    () => mergeTriadDetectedAgents(detectedAgentIds, snapshot?.detectedAgents),
-    [detectedAgentIds, snapshot?.detectedAgents]
-  )
+  useEffect(() => {
+    if (defaultAppliedRef.current) {
+      return
+    }
+    const id = Object.keys(metaMap).find((key) => metaMap[key]?.isDefault === true)
+    const found = templates.find((item) => item.id === id)
+    if (found === undefined) {
+      return
+    }
+    defaultAppliedRef.current = true
+    setTemplate(found)
+    resetDagStates()
+  }, [metaMap, templates, resetDagStates])
+
+  const projects = buildTriadProjectOptions(repos, folderWorkspaces)
+  const project = resolveSelectedTriadProject(projects, selectedProjectId, activeRepoId)
+  const agents = mergeTriadDetectedAgents(detectedAgentIds, snapshot?.detectedAgents)
   const roles = snapshot?.config.roles ?? null
   const diagnostics = snapshot?.configDiagnostics
   const runs = snapshot?.runs ?? []
@@ -110,24 +144,16 @@ export default function TriadStudioShell(): React.JSX.Element {
     null
   const ready = !loading && capabilities?.supported !== false && !error
 
-  const handleSelectRun = (runId: string): void => {
-    setSelectedRunId(runId)
-    setRunsSheetOpen(false)
-  }
-  const handleToggleConfig = (): void => {
-    if (isWide) {
-      setConfigOpen((open) => !open)
-    } else {
-      setConfigSheetOpen(true)
-    }
-  }
+  const handleToggleConfig = (): void =>
+    isWide ? setConfigOpen((open) => !open) : setConfigSheetOpen(true)
   const handleSelectTemplate = (next: TriadDagTemplate): void => {
+    defaultAppliedRef.current = true
     setTemplate(next)
     setView('flow')
     resetDagStates()
   }
-  const handleAddNode = (): void => setTemplate((current) => addWorkflowNode(current, t))
   const handleNewTemplate = (): void => {
+    defaultAppliedRef.current = true
     setTemplate({
       version: 1,
       id: `workflow-${Date.now().toString(36)}`,
@@ -140,38 +166,72 @@ export default function TriadStudioShell(): React.JSX.Element {
   }
   const handleDeleteTemplate = async (templateId: string): Promise<void> => {
     const result = await deleteTemplate(templateId)
-    if (!result.ok || template.id !== templateId) {
+    if (result.ok) {
+      await deletePlaybookMeta(templateId)
+      if (template.id === templateId) {
+        setTemplate(createTriadBuiltinWorkflowTemplates()[0] ?? createDefaultTriadDagTemplate())
+        resetDagStates()
+      }
+    }
+  }
+  const persistNewPlaybook = async (
+    source: TriadDagTemplate,
+    name: string,
+    meta: TriadPlaybookMeta | undefined,
+    preserveDefault = false
+  ): Promise<TriadDagTemplate> => {
+    const id = `workflow-${Date.now().toString(36)}`
+    const dup = unwrapGuard(duplicateTriadPlaybook(source, id, name, meta, Date.now()))
+    const saved = unwrapGuard(await saveTemplate(dup.template))
+    const savedMeta =
+      preserveDefault && meta?.isDefault === true ? { ...dup.meta, isDefault: true } : dup.meta
+    unwrapGuard(await savePlaybookMeta({ templateId: saved.id, meta: savedMeta }))
+    return saved
+  }
+  const handleDuplicateTemplate = (source: TriadDagTemplate): void => {
+    const name = t('triad.playbook.copyName', '{{name}} (copy)', { name: source.name })
+    void persistNewPlaybook(source, name, metaMap[source.id])
+      .then(handleSelectTemplate)
+      .catch(() => undefined)
+  }
+  const savePlaybook = async (next: TriadDagTemplate, meta?: TriadPlaybookMeta): Promise<void> => {
+    if (dialog?.kind !== 'saveAs') {
+      const saved = unwrapGuard(await saveTemplate(next))
+      unwrapGuard(await savePlaybookMeta({ templateId: saved.id, meta }))
+      setTemplate((current) => (current.id === saved.id ? saved : current))
       return
     }
-    setTemplate(createTriadBuiltinWorkflowTemplates()[0] ?? createDefaultTriadDagTemplate())
-    resetDagStates()
+    handleSelectTemplate(await persistNewPlaybook(next, next.name, meta, true))
   }
-  const handleSwitchView = (next: string): void => {
-    setView(next === 'dag' ? 'flow' : next)
-  }
-  const tabLabels: Record<string, string> = {
-    flow: t('triad.shell.viewFlow', 'Flow'),
-    discuss: t('triad.shell.viewDiscuss', 'Discuss'),
-    runs: t('triad.shell.viewRuns', 'Runs'),
-    dag: t('triad.shell.viewDag', 'DAG')
-  }
+  const handlePlaybookImport = async (doc: TriadPlaybookDocument): Promise<void> =>
+    handleSelectTemplate(await persistNewPlaybook(doc.template, doc.template.name, doc.meta))
 
   const leftSidebar =
     view === 'flow' ? (
       <TriadWorkflowSidebar
         template={template}
-        detectedAgents={detectedAgents}
+        detectedAgents={agents}
         onSelectTemplate={handleSelectTemplate}
-        onAddNode={handleAddNode}
+        onAddNode={() => setTemplate((current) => addWorkflowNode(current, t))}
         onNewTemplate={handleNewTemplate}
+        onDuplicateTemplate={handleDuplicateTemplate}
+        onEditPlaybook={(target) => setDialog({ kind: 'edit', template: target })}
+        onExportPlaybook={(target) => setDialog({ kind: 'export', template: target })}
+        onImportPlaybook={() => setDialog({ kind: 'import', template: undefined })}
+        onSetDefaultPlaybook={(templateId) => {
+          void savePlaybookMeta({ templateId, meta: { ...metaMap[templateId], isDefault: true } })
+        }}
         onDeleteTemplate={(templateId) => void handleDeleteTemplate(templateId)}
       />
     ) : (
       <TriadRunSidebar
-        selectedProject={selectedProject}
-        detectedAgents={detectedAgents}
+        selectedProject={project}
+        detectedAgents={agents}
         selectedRunId={selectedRun?.id ?? null}
-        onSelectRun={handleSelectRun}
+        onSelectRun={(runId) => {
+          setSelectedRunId(runId)
+          setRunsSheetOpen(false)
+        }}
       />
     )
   const mainClass =
@@ -188,7 +248,7 @@ export default function TriadStudioShell(): React.JSX.Element {
       <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col">
         <TriadTopbar
           projects={projects}
-          selectedProject={selectedProject}
+          selectedProject={project}
           onSelectProject={setSelectedProjectId}
           configOpen={isWide ? configOpen : configSheetOpen}
           onToggleConfig={handleToggleConfig}
@@ -199,33 +259,26 @@ export default function TriadStudioShell(): React.JSX.Element {
             <div className="flex w-[280px] shrink-0 flex-col">{leftSidebar}</div>
           ) : null}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {loading ? (
-              <div className="flex flex-1 items-center justify-center p-6">
-                <p className="rounded-lg border border-triad-border bg-triad-raised px-6 py-5 text-sm text-triad-text-2">
-                  {t('triad.shell.loading', 'Loading Triad Studio state...')}
-                </p>
-              </div>
-            ) : capabilities?.supported === false ? (
-              <div className="flex flex-1 items-center justify-center p-6">
-                <div className="max-w-md rounded-lg border border-triad-border bg-triad-raised p-6">
-                  <h2 className="text-sm font-semibold text-triad-text-1">
-                    {t('triad.shell.desktopOnlyTitle', 'Desktop Only')}
-                  </h2>
-                  <p className="mt-2 text-xs text-triad-text-2">
-                    {t(
-                      'triad.shell.desktopOnlyBody',
-                      'Triad Mode requires the Orca desktop app to orchestrate local worktrees and agent sessions.'
-                    )}
+            {loading || capabilities?.supported === false || error !== null ? (
+              <div className="mx-auto mt-6 max-w-md rounded-lg border border-triad-border bg-triad-raised p-6">
+                <h2 className="text-sm font-semibold text-triad-text-1">
+                  {loading
+                    ? t('triad.shell.loading', 'Loading Triad Studio state...')
+                    : capabilities?.supported === false
+                      ? t('triad.shell.desktopOnlyTitle', 'Desktop Only')
+                      : t('triad.shell.errorTitle', 'Failed to load Triad Studio')}
+                </h2>
+                {loading ? null : (
+                  <p className="mt-2 text-xs break-words text-triad-text-2">
+                    {capabilities?.supported === false
+                      ? t(
+                          'triad.shell.desktopOnlyBody',
+                          'Triad Mode requires the Orca desktop app to orchestrate local worktrees and agent sessions.'
+                        )
+                      : error}
                   </p>
-                </div>
-              </div>
-            ) : error ? (
-              <div className="flex flex-1 items-center justify-center p-6">
-                <div className="max-w-md rounded-lg border border-triad-border bg-triad-raised p-6">
-                  <h2 className="text-sm font-semibold text-triad-text-1">
-                    {t('triad.shell.errorTitle', 'Failed to load Triad Studio')}
-                  </h2>
-                  <p className="mt-2 text-xs break-words text-triad-text-2">{error}</p>
+                )}
+                {error === null ? null : (
                   <Button
                     size="sm"
                     variant="outline"
@@ -234,7 +287,7 @@ export default function TriadStudioShell(): React.JSX.Element {
                   >
                     {t('triad.shell.retry', 'Retry')}
                   </Button>
-                </div>
+                )}
               </div>
             ) : (
               <ScrollArea className="min-h-0 flex-1">
@@ -257,11 +310,7 @@ export default function TriadStudioShell(): React.JSX.Element {
                         </p>
                       ) : null}
                       {diagnostics.warnings.length > 0 ? (
-                        <ul className="mt-1 list-disc space-y-1 pl-4">
-                          {diagnostics.warnings.map((warning, index) => (
-                            <li key={`${index}:${warning}`}>{warning}</li>
-                          ))}
-                        </ul>
+                        <p className="mt-1">{diagnostics.warnings.join(' · ')}</p>
                       ) : null}
                     </div>
                   ) : null}
@@ -269,7 +318,11 @@ export default function TriadStudioShell(): React.JSX.Element {
                     <TabsList>
                       {TABS.map((value) => (
                         <TabsTrigger key={value} value={value}>
-                          {tabLabels[value]}
+                          {value === 'flow'
+                            ? t('triad.shell.viewFlow', 'Flow')
+                            : value === 'discuss'
+                              ? t('triad.shell.viewDiscuss', 'Discuss')
+                              : t('triad.shell.viewRuns', 'Runs')}
                         </TabsTrigger>
                       ))}
                     </TabsList>
@@ -278,14 +331,12 @@ export default function TriadStudioShell(): React.JSX.Element {
                         key={template.id}
                         template={template}
                         onChangeTemplate={setTemplate}
-                        onAddNode={handleAddNode}
+                        onAddNode={() => setTemplate((current) => addWorkflowNode(current, t))}
+                        onSaveAsPlaybook={() => setDialog({ kind: 'saveAs', template })}
                       />
                     </TabsContent>
                     <TabsContent value="discuss">
-                      <TriadDiscussView
-                        selectedProject={selectedProject}
-                        detectedAgents={detectedAgents}
-                      />
+                      <TriadDiscussView selectedProject={project} detectedAgents={agents} />
                     </TabsContent>
                     <TabsContent value="runs">
                       {selectedRun?.mode === 'arena' ? (
@@ -294,7 +345,7 @@ export default function TriadStudioShell(): React.JSX.Element {
                         <TriadPipelineStage
                           run={selectedRun}
                           roles={roles}
-                          onSwitchView={handleSwitchView}
+                          onSwitchView={(next) => setView(next === 'dag' ? 'flow' : next)}
                         />
                       )}
                     </TabsContent>
@@ -305,7 +356,7 @@ export default function TriadStudioShell(): React.JSX.Element {
           </div>
           {ready && isWide && configOpen ? (
             <div className="flex w-[320px] shrink-0 flex-col">
-              <TriadConfigDrawer detectedAgents={detectedAgents} />
+              <TriadConfigDrawer detectedAgents={agents} />
             </div>
           ) : null}
         </div>
@@ -337,11 +388,21 @@ export default function TriadStudioShell(): React.JSX.Element {
                   {t('triad.sheet.configDescription', 'Triad roles, flow, and appearance')}
                 </SheetDescription>
               </SheetHeader>
-              <TriadConfigDrawer detectedAgents={detectedAgents} />
+              <TriadConfigDrawer detectedAgents={agents} />
             </SheetContent>
           </Sheet>
         </>
       ) : null}
+      <TriadPlaybookDialog
+        open={dialog !== null}
+        mode={dialog?.kind === 'edit' || dialog?.kind === 'saveAs' ? 'edit-meta' : 'import-export'}
+        template={dialog?.template}
+        meta={dialog?.template === undefined ? undefined : metaMap[dialog.template.id]}
+        initialPage={dialog?.kind === 'import' ? 'import' : 'export'}
+        onOpenChange={(open) => setDialog((current) => (open ? current : null))}
+        onSave={savePlaybook}
+        onImport={handlePlaybookImport}
+      />
     </div>
   )
 }

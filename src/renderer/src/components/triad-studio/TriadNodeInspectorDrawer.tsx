@@ -22,7 +22,9 @@ import {
   TRIAD_LOOP_MAX_ITERATIONS_MIN,
   type TriadLoopEdgeCondition
 } from '../../../../shared/triad-studio/triad-workflow-graph'
+import type { TriadRoleMap } from '../../../../shared/triad-studio/triad-types'
 import { mergeTriadDetectedAgents } from './triad-flow-mapper'
+import { TriadModelCatalogFields } from './TriadModelCatalogFields'
 
 type SelectOption = { value: string; label: string }
 type Options = readonly SelectOption[]
@@ -108,11 +110,12 @@ export type TriadNodeInspectorDrawerProps = {
 
 type BodyProps = Omit<TriadNodeInspectorDrawerProps, 'nodeId'> & {
   node: TriadDagNode
+  roles?: TriadRoleMap
   detectedAgents: readonly string[]
 }
 
 function TriadNodeInspectorBody(props: BodyProps): React.JSX.Element {
-  const { template, node, detectedAgents, busy, onClose, onChangeTemplate, onRework } = props
+  const { template, node, roles, detectedAgents, busy, onClose, onChangeTemplate, onRework } = props
   const t = useTranslate()
   const others = template.nodes.filter((item) => item.id !== node.id)
   const edges = template.loopEdges ?? []
@@ -215,12 +218,17 @@ function TriadNodeInspectorBody(props: BodyProps): React.JSX.Element {
         {txt(t('triad.dag.nodeLabel', 'Label'), node.label, (label) => patch({ label }))}
         {txt(L.rr, node.roleLabel ?? '', (roleLabel) => patch({ roleLabel: opt(roleLabel) }))}
         {sel(L.ag, node.agent ?? '', agents, (agent) => patch({ agent }), L.pk)}
-        {txt(t('triad.config.model', 'Model'), node.model ?? '', (model) =>
-          patch({ model: opt(model) })
-        )}
-        {txt(L.ef, node.reasoningEffort ?? '', (reasoningEffort) =>
-          patch({ reasoningEffort: opt(reasoningEffort) })
-        )}
+        <TriadModelCatalogFields
+          agent={node.agent}
+          roles={roles}
+          model={node.model ?? ''}
+          reasoningEffort={node.reasoningEffort ?? ''}
+          disabled={busy}
+          onModelChange={(model) => patch({ model: opt(model) })}
+          onReasoningEffortChange={(reasoningEffort) =>
+            patch({ reasoningEffort: opt(reasoningEffort) })
+          }
+        />
         {sel(t('triad.arena.worktree', 'Worktree'), policy, policies, setPol)}
         <div className="space-y-1">
           <div className="text-2xs font-medium text-triad-text-2">
@@ -284,6 +292,7 @@ export function TriadNodeInspectorDrawer(props: TriadNodeInspectorDrawerProps): 
   const t = useTranslate()
   const storeAgents = useAppStoreKey('detectedAgentIds')
   const snapshotAgents = useTriadStudioStore((state) => state.snapshot?.detectedAgents)
+  const roles = useTriadStudioStore((state) => state.snapshot?.config.roles)
   const detectedAgents = mergeTriadDetectedAgents(storeAgents, snapshotAgents)
   const node = nodeId === null ? undefined : template.nodes.find((item) => item.id === nodeId)
   return (
@@ -300,6 +309,7 @@ export function TriadNodeInspectorDrawer(props: TriadNodeInspectorDrawerProps): 
             key={node.id}
             template={template}
             node={node}
+            roles={roles}
             busy={busy}
             detectedAgents={detectedAgents}
             onClose={onClose}

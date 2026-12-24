@@ -1,5 +1,5 @@
-import { ChevronDown, ChevronUp, ExternalLink, GitBranch } from 'lucide-react'
-import { Suspense, useMemo, useState } from 'react'
+import { ChevronDown, ChevronUp, ExternalLink, GitBranch, Maximize2, Minimize2 } from 'lucide-react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { NativeChatComposerEditorOwner } from '@/components/native-chat/composer/editor/native-chat-composer-editor-owner'
 import { NativeChatHostOutageOwner } from '@/components/native-chat/host-access/native-chat-host-outage-owner'
@@ -22,6 +22,14 @@ import type { TriadRoleMap, TriadStageStatus } from '../../../../shared/triad-st
 import { cn } from '@/lib/class-names'
 
 const NativeChatView = lazy(() => import('@/components/native-chat/NativeChatView'))
+
+const MIN_HEIGHT = 200
+const MAX_HEIGHT = 640
+const COMPACT_HEIGHT = 320
+const LARGE_HEIGHT = 560
+
+const clampHeight = (value: number): number =>
+  Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.round(value)))
 
 const DOT_TONE: Record<TriadStageStatus, string> = {
   pending: 'bg-triad-text-3',
@@ -68,6 +76,8 @@ export function TriadTopShadeDrawer({
 }: TriadTopShadeDrawerProps): React.JSX.Element {
   const t = useTranslate()
   const [expanded, setExpanded] = useState(defaultExpanded)
+  const [heightPx, setHeightPx] = useState(COMPACT_HEIGHT)
+  const dragCleanupRef = useRef<(() => void) | null>(null)
   const dagStates = useTriadPhase2Store((state) => state.dagStates)
   const roles = useTriadStudioStore((state) => state.snapshot?.config.roles)
   const nodeSummaries = useTriadPhase2Store((state) => state.nodeSummaries)
@@ -111,6 +121,7 @@ export function TriadTopShadeDrawer({
     target !== null &&
     viewTab !== null
   const chatAgent: AgentType = resolveShadeAgent(activeNode?.agent, roles)
+  const compacting = heightPx > COMPACT_HEIGHT
   const L = {
     title: t('triad.shade.title', 'Team live session'),
     strip: t('triad.shade.teamStrip', 'Team status'),
@@ -125,8 +136,39 @@ export function TriadTopShadeDrawer({
     latestSummary: t('triad.shade.latestSummary', 'Latest summary'),
     noSummary: t('triad.shade.noSummary', 'No summary reported for this node yet.'),
     openInOrca: t('triad.shade.openInOrca', 'Open in Orca terminal'),
-    worktree: t('triad.flow.worktree', 'Worktree')
+    worktree: t('triad.flow.worktree', 'Worktree'),
+    compact: t('triad.shade.compact', 'Compact'),
+    large: t('triad.shade.large', 'Large'),
+    resize: t('triad.shade.resize', 'Resize live session')
   }
+  const startResize = (event: React.PointerEvent<HTMLDivElement>): void => {
+    event.preventDefault()
+    dragCleanupRef.current?.()
+    const startY = event.clientY
+    const startHeight = heightPx
+    const move = (moveEvent: PointerEvent): void => {
+      setHeightPx(clampHeight(startHeight + moveEvent.clientY - startY))
+    }
+    const stop = (): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', stop)
+      window.removeEventListener('pointercancel', stop)
+      dragCleanupRef.current = null
+    }
+    dragCleanupRef.current = stop
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
+  }
+  const onResizeKey = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    const step = event.key === 'ArrowDown' ? 24 : event.key === 'ArrowUp' ? -24 : 0
+    if (step !== 0) {
+      event.preventDefault()
+      setHeightPx((value) => clampHeight(value + step))
+    }
+  }
+  const toggleHeight = (): void => setHeightPx(compacting ? COMPACT_HEIGHT : LARGE_HEIGHT)
+  useEffect(() => () => dragCleanupRef.current?.(), [])
   return (
     <section className="flex flex-col gap-2 rounded-lg border border-triad-border bg-triad-surface p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -175,6 +217,18 @@ export function TriadTopShadeDrawer({
             {L.openInOrca}
           </Button>
         )}
+        {expanded ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            aria-label={compacting ? L.compact : L.large}
+            onClick={toggleHeight}
+          >
+            {compacting ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
+            {compacting ? L.compact : L.large}
+          </Button>
+        ) : null}
         <Button
           type="button"
           size="icon-xs"
@@ -210,7 +264,10 @@ export function TriadTopShadeDrawer({
           target !== null &&
           viewTab !== null &&
           activeSessionId !== undefined ? (
-            <div className="h-80 min-h-0 overflow-hidden rounded-md border border-triad-border bg-triad-bg">
+            <div
+              className="min-h-0 shrink-0 overflow-hidden rounded-md border border-triad-border bg-triad-bg"
+              style={{ height: heightPx }}
+            >
               <NativeChatViewTabContext value={viewTab}>
                 <NativeChatPaneLifetime
                   key={activeSessionId}
@@ -242,13 +299,28 @@ export function TriadTopShadeDrawer({
               </NativeChatViewTabContext>
             </div>
           ) : (
-            <div className="space-y-1 rounded-md border border-dashed border-triad-border bg-triad-panel-field p-3">
+            <div
+              className="flex min-h-0 shrink-0 flex-col gap-1 overflow-y-auto rounded-md border border-dashed border-triad-border bg-triad-panel-field p-3 scrollbar-sleek"
+              style={{ height: heightPx }}
+            >
               <div className="text-xs font-medium text-triad-text-1">{L.emptyTitle}</div>
               <p className="text-2xs text-triad-text-2">{L.emptyBody}</p>
               <div className="pt-1 text-2xs font-medium text-triad-text-2">{L.latestSummary}</div>
               <p className="text-2xs text-triad-text-3">{activeSummary ?? L.noSummary}</p>
             </div>
           )}
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label={L.resize}
+            aria-valuenow={heightPx}
+            tabIndex={0}
+            onPointerDown={startResize}
+            onKeyDown={onResizeKey}
+            className="flex h-3 shrink-0 cursor-row-resize touch-none items-center justify-center rounded-sm text-triad-text-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-triad-focus"
+          >
+            <span className="h-1 w-10 rounded-full bg-triad-border" aria-hidden="true" />
+          </div>
         </div>
       )}
     </section>

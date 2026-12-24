@@ -104,13 +104,14 @@ export function TriadQuotaRibbon({ className }: { className?: string }): React.J
   const [busyProvider, setBusyProvider] = useState<string | null>(null)
   const activeItems = selectTriadQuotaItems(rateLimits)
   const allItems = selectTriadQuotaItems(rateLimits, { showAll: true })
+  const anyBusy = refreshing || busyProvider !== null
 
   useEffect(() => {
     void appStoreActions.fetchRateLimits()
   }, [])
 
   const handleRefreshAll = (): void => {
-    if (refreshing) {
+    if (anyBusy) {
       return
     }
     setRefreshing(true)
@@ -118,7 +119,7 @@ export function TriadQuotaRibbon({ className }: { className?: string }): React.J
   }
 
   const handleRefreshProvider = (provider: TriadQuotaRibbonItem['provider']): void => {
-    if (busyProvider !== null) {
+    if (anyBusy) {
       return
     }
     setBusyProvider(provider)
@@ -139,7 +140,7 @@ export function TriadQuotaRibbon({ className }: { className?: string }): React.J
                   <button
                     type="button"
                     onClick={() => handleRefreshProvider(item.provider)}
-                    disabled={busyProvider !== null}
+                    disabled={anyBusy}
                     className="flex h-6 items-center gap-1 rounded-full border border-triad-border bg-triad-raised px-1.5 text-2xs text-triad-text-2 tabular-nums transition-colors hover:border-triad-border-strong focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-60"
                     data-triad-quota-provider={item.provider}
                     aria-label={t('triad.quota.itemAria', '{{provider}} quota: {{detail}}', {
@@ -166,10 +167,11 @@ export function TriadQuotaRibbon({ className }: { className?: string }): React.J
         <PopoverTrigger asChild>
           <Button
             type="button"
-            size="icon-xs"
+            size={activeItems.length === 0 ? 'xs' : 'icon-xs'}
             variant="ghost"
             aria-label={t('triad.quota.showAll', 'All provider quotas')}
           >
+            {activeItems.length === 0 ? t('triad.quota.shortLabel', 'Quotas') : null}
             <ChevronDown className="size-3" aria-hidden="true" />
           </Button>
         </PopoverTrigger>
@@ -190,7 +192,7 @@ export function TriadQuotaRibbon({ className }: { className?: string }): React.J
                 key={item.provider}
                 type="button"
                 onClick={() => handleRefreshProvider(item.provider)}
-                disabled={busyProvider !== null}
+                disabled={anyBusy}
                 className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-60"
                 data-triad-quota-provider={item.provider}
                 aria-label={t('triad.quota.refreshProvider', 'Refresh {{provider}} quota', {
@@ -219,7 +221,7 @@ export function TriadQuotaRibbon({ className }: { className?: string }): React.J
         size="icon-xs"
         variant="ghost"
         onClick={handleRefreshAll}
-        disabled={refreshing}
+        disabled={anyBusy}
         aria-label={t('triad.quota.refresh', 'Refresh quota')}
       >
         {refreshing ? (

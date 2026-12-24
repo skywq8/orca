@@ -11,8 +11,9 @@ import {
   type NodeChangeset
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { GitBranch, RotateCcw } from 'lucide-react'
+import { LayoutGrid, RotateCcw, Trash2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import {
   Select,
   SelectContent,
@@ -29,33 +30,64 @@ import {
   type TriadDagTemplate
 } from '../../../../shared/triad-studio/triad-dag-contract'
 import type { TriadStageStatus } from '../../../../shared/triad-studio/triad-types'
-import type { TriadLoopEdgeCondition } from '../../../../shared/triad-studio/triad-workflow-graph'
+import {
+  TRIAD_LOOP_MAX_ITERATIONS_CAP,
+  TRIAD_LOOP_MAX_ITERATIONS_MIN,
+  type TriadLoopEdgeCondition,
+  type TriadLoopEdgeCountMap
+} from '../../../../shared/triad-studio/triad-workflow-graph'
 import { createTriadBuiltinWorkflowTemplates } from '../../../../shared/triad-studio/triad-workflow-templates'
 import {
   appendForwardDependencyEdge,
   applyFlowNodePositionChange,
   buildTriadFlowNodesAndEdges,
+  computeTriadAutoLayoutPositions,
+  TRIAD_FLOW_LOOP_EDGE_TYPE,
   TRIAD_FLOW_NODE_TYPE,
   type TriadFlowNode,
   type TriadFlowNodeData
 } from './triad-flow-mapper'
+import { TriadFlowLoopEdge, TriadLoopEdgeSelectContext } from './TriadFlowLoopEdge'
 
-const NODE_BASE = 'min-w-44 rounded-lg border bg-triad-surface px-3 py-2 shadow-floating'
-const BORDER_TONE: Record<TriadStageStatus, string> = {
-  pending: 'border-triad-border',
-  running: 'border-triad-beam',
-  awaiting_gate: 'border-triad-beam',
-  completed: 'border-triad-signal',
-  failed: 'border-triad-ember',
-  cancelled: 'border-triad-border'
+const NODE_BASE = 'w-56 rounded-lg border bg-triad-surface px-3 py-2 shadow-floating'
+const TONE: Record<TriadStageStatus, { border: string; dot: string }> = {
+  pending: { border: 'border-triad-border', dot: 'bg-triad-text-3' },
+  running: { border: 'border-triad-beam', dot: 'bg-triad-beam' },
+  awaiting_gate: { border: 'border-triad-beam', dot: 'bg-triad-beam' },
+  completed: { border: 'border-triad-signal', dot: 'bg-triad-signal' },
+  failed: { border: 'border-triad-ember', dot: 'bg-triad-ember' },
+  cancelled: { border: 'border-triad-border', dot: 'bg-triad-text-3' }
 }
-const DOT_TONE: Record<TriadStageStatus, string> = {
-  pending: 'bg-triad-text-3',
-  running: 'bg-triad-beam',
-  awaiting_gate: 'bg-triad-beam',
-  completed: 'bg-triad-signal',
-  failed: 'bg-triad-ember',
-  cancelled: 'bg-triad-text-3'
+const DOT = 'size-2 shrink-0 rounded-full'
+const TITLE = 'min-w-0 flex-1 truncate text-xs font-medium text-triad-text-1'
+const STATUS_BADGE = 'rounded-full border border-triad-border px-1.5 text-2xs text-triad-text-2'
+const DURATION = 'text-2xs text-triad-text-3'
+const LOOP_BADGE = 'flex items-center gap-0.5 text-2xs text-triad-ember'
+const ROLE_CLASS = 'mt-1 text-2xs font-medium text-triad-text-2'
+const META_CLASS = 'mt-0.5 truncate text-2xs text-triad-text-3'
+const WORKTREE_CLASS = 'mt-0.5 truncate text-2xs text-triad-text-3'
+const SUMMARY_CLASS = 'mt-1 truncate border-t border-triad-border pt-1 text-2xs text-triad-text-3'
+const BORDER_COLOR = 'var(--triad-border-strong)'
+const BEAM_COLOR = 'var(--triad-beam)'
+const PANEL_COLOR = 'var(--triad-panel)'
+const HANDLE_STYLE = { background: BEAM_COLOR, borderColor: BORDER_COLOR }
+const DOTS = BackgroundVariant.Dots
+const LOOP_CONDITIONS: readonly TriadLoopEdgeCondition[] = ['manual', 'on-reject', 'on-failure']
+const ITERATIONS = Array.from(
+  { length: TRIAD_LOOP_MAX_ITERATIONS_CAP - TRIAD_LOOP_MAX_ITERATIONS_MIN + 1 },
+  (_, index) => String(TRIAD_LOOP_MAX_ITERATIONS_MIN + index)
+)
+
+type Choice = { v: string; l: string }
+type PickProps = { l: string; v: string; o: readonly Choice[]; d?: boolean; s: (v: string) => void }
+type LoopPatch = { condition?: TriadLoopEdgeCondition; maxIterations?: number }
+
+function isLoopCondition(value: string): value is TriadLoopEdgeCondition {
+  return LOOP_CONDITIONS.some((condition) => condition === value)
+}
+
+function formatDuration(ms: number): string {
+  return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`
 }
 
 function statusLabel(t: Translate, status: TriadStageStatus): string {
@@ -79,78 +111,88 @@ function conditionLabel(t: Translate, condition: TriadLoopEdgeCondition): string
   return labels[condition]
 }
 
+function worktreeLabel(t: Translate, policy: TriadFlowNodeData['worktreePolicy']): string {
+  return policy === 'shared'
+    ? t('triad.flow.worktreeShared', 'Shared')
+    : policy === 'isolated'
+      ? t('triad.flow.worktreeIsolated', 'Isolated')
+      : ''
+}
+
+function Pick(p: PickProps): React.JSX.Element {
+  return (
+    <Select value={p.v} disabled={p.d} onValueChange={p.s}>
+      <SelectTrigger size="sm" aria-label={p.l}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {p.o.map((o) => (
+          <SelectItem key={o.v} value={o.v}>
+            {o.l}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
 type StatusNodeProps = { data: TriadFlowNodeData; selected?: boolean }
 
 function TriadStatusNode({ data, selected }: StatusNodeProps): React.JSX.Element {
   const t = useTranslate()
-  const agentModel = [data.agent, data.model].filter(
+  const status = statusLabel(t, data.status)
+  const tone = TONE[data.status]
+  const meta = [data.agent, data.model, data.reasoningEffort].filter(
     (item) => item !== undefined && item.length > 0
   )
+  const worktree = [worktreeLabel(t, data.worktreePolicy), data.worktreeId ?? '']
+    .filter((item) => item.length > 0)
+    .join(' · ')
+  const duration = data.durationMs === undefined ? '' : formatDuration(data.durationMs)
+  const cls = cn(
+    NODE_BASE,
+    tone.border,
+    selected && 'ring-2 ring-triad-focus',
+    data.status === 'running' && 'triad-node-running'
+  )
   return (
-    <div
-      className={cn(NODE_BASE, BORDER_TONE[data.status], selected && 'ring-2 ring-triad-focus')}
-      title={statusLabel(t, data.status)}
-    >
-      <Handle
-        type="target"
-        position={Position.Left}
-        style={{ background: 'var(--triad-beam)', borderColor: 'var(--triad-border-strong)' }}
-      />
-      <div className="flex items-center gap-1.5">
-        <span
-          className={cn('size-2 shrink-0 rounded-full', DOT_TONE[data.status])}
-          aria-hidden="true"
-        />
-        <span className="min-w-0 truncate text-xs font-medium text-triad-text-1">{data.label}</span>
+    <div className={cls} title={status}>
+      <Handle type="target" position={Position.Left} style={HANDLE_STYLE} />
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className={cn(DOT, tone.dot)} aria-hidden="true" />
+        <span className={TITLE}>{data.label}</span>
+        <span className={STATUS_BADGE}>{status}</span>
+        {duration ? <span className={DURATION}>{duration}</span> : null}
         {data.loopCount > 0 ? (
-          <span
-            className="ml-auto flex items-center gap-0.5 text-2xs text-triad-ember"
-            title={t('triad.flow.loopCount', 'Loop iterations')}
-          >
+          <span className={LOOP_BADGE} title={t('triad.flow.loopCount', 'Loop iterations')}>
             <RotateCcw aria-hidden="true" className="size-3" />
             {data.loopCount}
           </span>
         ) : null}
       </div>
-      {data.roleLabel ? (
-        <div className="mt-0.5 text-2xs text-triad-text-2">{data.roleLabel}</div>
-      ) : null}
-      {agentModel.length > 0 ? (
-        <div className="mt-0.5 truncate text-2xs text-triad-text-3">{agentModel.join(' · ')}</div>
-      ) : null}
-      {data.worktreeId ? (
-        <div
-          className="mt-1 flex items-center gap-1 text-2xs text-triad-text-3"
-          aria-label={t('triad.flow.worktree', 'Worktree')}
-          title={data.worktreeId}
-        >
-          <GitBranch aria-hidden="true" className="size-3 shrink-0" />
-          <span className="truncate">{data.worktreeId}</span>
-        </div>
-      ) : null}
-      <Handle
-        type="source"
-        position={Position.Right}
-        style={{ background: 'var(--triad-beam)', borderColor: 'var(--triad-border-strong)' }}
-      />
+      {data.roleLabel ? <div className={ROLE_CLASS}>{data.roleLabel}</div> : null}
+      {meta.length > 0 ? <div className={META_CLASS}>{meta.join(' · ')}</div> : null}
+      {worktree.length > 0 ? <div className={WORKTREE_CLASS}>{worktree}</div> : null}
+      {data.summary ? <div className={SUMMARY_CLASS}>{data.summary}</div> : null}
+      <Handle type="source" position={Position.Right} style={HANDLE_STYLE} />
     </div>
   )
 }
 
 const NODE_TYPES = { [TRIAD_FLOW_NODE_TYPE]: TriadStatusNode }
+const EDGE_TYPES = { [TRIAD_FLOW_LOOP_EDGE_TYPE]: TriadFlowLoopEdge }
 
 function templateOptions(current: TriadDagTemplate): TriadDagTemplate[] {
   const options = [createDefaultTriadDagTemplate(), ...createTriadBuiltinWorkflowTemplates()]
-  if (!options.some((option) => option.id === current.id)) {
-    options.unshift(current)
-  }
-  return options
+  return options.some((option) => option.id === current.id) ? options : [current, ...options]
 }
 
 export type TriadFlowCanvasProps = {
   template: TriadDagTemplate
   selectedNodeId: string | null
   busy?: boolean
+  loopCounts?: Readonly<TriadLoopEdgeCountMap>
+  durationsMs?: Readonly<Record<string, number>>
   onChangeTemplate: (template: TriadDagTemplate) => void
   onSelectNode: (nodeId: string | null) => void
 }
@@ -159,11 +201,14 @@ export function TriadFlowCanvas({
   template,
   selectedNodeId,
   busy,
+  loopCounts,
+  durationsMs,
   onChangeTemplate,
   onSelectNode
 }: TriadFlowCanvasProps): React.JSX.Element {
   const t = useTranslate()
   const [fitRevision, setFitRevision] = useState(0)
+  const [editingLoopId, setEditingLoopId] = useState<string | null>(null)
   const dagStates = useTriadPhase2Store((state) => state.dagStates)
   const nodeSummaries = useTriadPhase2Store((state) => state.nodeSummaries)
   const nodeWorktreeIds = useTriadPhase2Store((state) => state.nodeWorktreeIds)
@@ -175,9 +220,20 @@ export function TriadFlowCanvas({
         summaries: nodeSummaries,
         worktreeIds: nodeWorktreeIds,
         sessionIds: nodeSessionIds,
+        durationsMs,
+        loopCounts,
         loopConditionLabel: (condition) => conditionLabel(t, condition)
       }),
-    [template, dagStates, nodeSummaries, nodeWorktreeIds, nodeSessionIds, t]
+    [
+      template,
+      dagStates,
+      nodeSummaries,
+      nodeWorktreeIds,
+      nodeSessionIds,
+      durationsMs,
+      loopCounts,
+      t
+    ]
   )
   const nodes = useMemo<TriadFlowNode[]>(
     () => graph.nodes.map((node) => ({ ...node, selected: node.id === selectedNodeId })),
@@ -185,6 +241,44 @@ export function TriadFlowCanvas({
   )
   const label = t('triad.flow.templateSelect', 'Workflow template')
   const options = templateOptions(template)
+  const editing = template.loopEdges?.find((edge) => edge.id === editingLoopId)
+  const loopId = editing?.id ?? ''
+  const condOpts = LOOP_CONDITIONS.map((c) => ({ v: c, l: conditionLabel(t, c) }))
+  const iterOpts = ITERATIONS.map((value) => ({ v: value, l: value }))
+  const lc = t('triad.inspector.loopCondition', 'Condition')
+  const li = t('triad.inspector.loopMaxIterations', 'Max iterations')
+  const dl = t('triad.inspector.removeLoopEdge', 'Remove loop edge')
+  const xl = t('triad.flow.closeLoopEditor', 'Close loop editor')
+  const autoLayout = (): void => {
+    onChangeTemplate(computeTriadAutoLayoutPositions(template))
+    setFitRevision((revision) => revision + 1)
+  }
+  const close = (): void => setEditingLoopId(null)
+
+  const setLoops = (loopEdges: TriadDagTemplate['loopEdges']): void =>
+    onChangeTemplate({ ...template, loopEdges })
+  const updateLoop = (id: string, patch: LoopPatch): void =>
+    setLoops((template.loopEdges ?? []).map((e) => (e.id === id ? { ...e, ...patch } : e)))
+  const removeLoop = (id: string): void => {
+    setLoops(template.loopEdges?.filter((e) => e.id !== id))
+    setEditingLoopId(null)
+  }
+  const del = (): void => removeLoop(loopId)
+  const setCond = (value: string): void =>
+    isLoopCondition(value) ? updateLoop(loopId, { condition: value }) : undefined
+  const setIter = (value: string): void => updateLoop(loopId, { maxIterations: Number(value) })
+
+  const pickNode = (nodeId: string | null): void => {
+    setEditingLoopId(null)
+    onSelectNode(nodeId)
+  }
+
+  const selectLoop = (loopEdgeId: string): void => {
+    setEditingLoopId(loopEdgeId)
+    onSelectNode(null)
+  }
+  const handleEdgeClick = (_: unknown, edge: Edge): void =>
+    edge.id.startsWith('loop-') ? selectLoop(edge.id.slice(5)) : undefined
 
   const handleNodesChange = (changes: NodeChangeset<TriadFlowNode>): void => {
     let nextNodes = nodes
@@ -227,6 +321,7 @@ export function TriadFlowCanvas({
     }
     onChangeTemplate(picked)
     onSelectNode(picked.nodes[0]?.id ?? null)
+    setEditingLoopId(null)
     setFitRevision((revision) => revision + 1)
   }
 
@@ -246,40 +341,55 @@ export function TriadFlowCanvas({
             ))}
           </SelectContent>
         </Select>
+        <Button size="xs" variant="outline" disabled={busy} onClick={autoLayout}>
+          <LayoutGrid aria-hidden="true" />
+          {t('triad.flow.autoLayout', 'Auto layout')}
+        </Button>
       </div>
+      {editing === undefined ? null : (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-triad-border bg-triad-surface px-2 py-1.5">
+          <span className="text-2xs font-medium text-triad-text-2">
+            {`${editing.fromNodeId} → ${editing.toNodeId}`}
+          </span>
+          <Pick l={lc} v={editing.condition} o={condOpts} d={busy} s={setCond} />
+          <Pick l={li} v={String(editing.maxIterations)} o={iterOpts} d={busy} s={setIter} />
+          <Button size="icon-xs" variant="ghost" disabled={busy} aria-label={dl} onClick={del}>
+            <Trash2 aria-hidden="true" />
+          </Button>
+          <Button size="icon-xs" variant="ghost" aria-label={xl} onClick={close}>
+            <X aria-hidden="true" />
+          </Button>
+        </div>
+      )}
       <div className="h-[560px] min-h-0 w-full overflow-hidden rounded-lg border border-triad-border bg-triad-bg">
-        <ReactFlow<TriadFlowNode, Edge>
-          key={fitRevision}
-          nodes={nodes}
-          edges={graph.edges}
-          nodeTypes={NODE_TYPES}
-          fitView
-          fitViewOptions={{ padding: 0.24 }}
-          minZoom={0.35}
-          maxZoom={1.75}
-          nodesDraggable={!busy}
-          nodesConnectable={!busy}
-          onNodesChange={handleNodesChange}
-          onConnect={handleConnect}
-          onNodeClick={(_, node) => onSelectNode(node.id)}
-          onPaneClick={() => onSelectNode(null)}
-        >
-          <Background
-            variant={BackgroundVariant.Dots}
-            gap={18}
-            size={1}
-            color="var(--triad-border-strong)"
-          />
-          {nodes.length >= 6 ? (
-            <MiniMap
-              pannable
-              zoomable
-              nodeColor="var(--triad-beam)"
-              maskColor="var(--triad-panel)"
-            />
-          ) : null}
-          <Controls showInteractive={false} />
-        </ReactFlow>
+        <TriadLoopEdgeSelectContext value={selectLoop}>
+          <ReactFlow<TriadFlowNode, Edge>
+            key={fitRevision}
+            nodes={nodes}
+            edges={graph.edges}
+            nodeTypes={NODE_TYPES}
+            edgeTypes={EDGE_TYPES}
+            noDragClassName="orca-triad-flow-nodrag"
+            noPanClassName="orca-triad-flow-nopan"
+            fitView
+            fitViewOptions={{ padding: 0.34 }}
+            minZoom={0.35}
+            maxZoom={1.75}
+            nodesDraggable={!busy}
+            nodesConnectable={!busy}
+            onNodesChange={handleNodesChange}
+            onConnect={handleConnect}
+            onEdgeClick={handleEdgeClick}
+            onNodeClick={(_, node) => pickNode(node.id)}
+            onPaneClick={() => pickNode(null)}
+          >
+            <Background variant={DOTS} gap={18} size={1} color={BORDER_COLOR} />
+            {nodes.length >= 6 ? (
+              <MiniMap pannable zoomable nodeColor={BEAM_COLOR} maskColor={PANEL_COLOR} />
+            ) : null}
+            <Controls showInteractive={false} />
+          </ReactFlow>
+        </TriadLoopEdgeSelectContext>
       </div>
     </div>
   )

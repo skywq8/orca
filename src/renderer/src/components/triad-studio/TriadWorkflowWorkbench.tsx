@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
@@ -16,7 +16,7 @@ import { autoRunSignature, withRunGoal } from './TriadDagTemplateSettings'
 import { TriadFlowCanvas } from './TriadFlowCanvas'
 import { TriadNodeInspectorDrawer } from './TriadNodeInspectorDrawer'
 import { TriadTopShadeDrawer } from './TriadTopShadeDrawer'
-import { evaluateDagAutoRun } from './triad-dag-waves'
+import { computeDagWaves, evaluateDagAutoRun } from './triad-dag-waves'
 
 const ALERT = 'rounded-md border border-triad-border p-2.5 text-2xs break-words text-triad-text-2'
 const ERR = cn(ALERT, 'border-triad-ember/60 bg-triad-surface/95 text-triad-danger')
@@ -28,10 +28,11 @@ export type TriadWorkflowWorkbenchProps = {
   template: TriadDagTemplate
   onChangeTemplate: (template: TriadDagTemplate) => void
   onAddNode: () => void
+  onSaveAsPlaybook?: () => void
 }
 
 export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): React.JSX.Element {
-  const { template, onChangeTemplate, onAddNode } = props
+  const { template, onChangeTemplate, onAddNode, onSaveAsPlaybook } = props
   const t = useTranslate()
   const dagWarnings = useTriadPhase2Store((state) => state.dagWarnings)
   const dagStates = useTriadPhase2Store((state) => state.dagStates)
@@ -48,6 +49,46 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
   const [autoRun, setAutoRun] = useState(false)
   const [lastAutoRunDispatch, setLastAutoRunDispatch] = useState<string | null>(null)
   const [loopCounts, setLoopCounts] = useState<TriadLoopEdgeCountMap>({})
+  const [durationsMs, setDurationsMs] = useState<Record<string, number>>({})
+  const runningSinceRef = useRef<Record<string, number>>({})
+  const waves = useMemo(() => computeDagWaves(template.nodes), [template.nodes])
+  const statusById = new Map(dagStates.map((state) => [state.nodeId, state.status]))
+  const completedCount = dagStates.filter((state) => state.status === 'completed').length
+  const runningCount = dagStates.filter((state) => state.status === 'running').length
+  const failedCount = dagStates.filter((state) => state.status === 'failed').length
+  const totalNodes = template.nodes.length
+  const progressPct = totalNodes === 0 ? 0 : Math.round((completedCount / totalNodes) * 100)
+  const nextWave = waves.findIndex((wave) =>
+    wave.nodeIds.some((id) => !['completed', 'cancelled'].includes(statusById.get(id) ?? ''))
+  )
+  const currentWave = waves.length === 0 ? 0 : nextWave === -1 ? waves.length : nextWave + 1
+  const waveText = t('triad.workbench.waveProgress', 'Wave {{current}} / {{total}}', {
+    current: currentWave,
+    total: waves.length
+  })
+  const countsText = `${t('triad.workbench.doneCount', 'Done {{count}}', { count: completedCount })} · ${t('triad.workbench.runningCount', 'Running {{count}}', { count: runningCount })} · ${t('triad.workbench.failedCount', 'Failed {{count}}', { count: failedCount })}`
+  useEffect(() => {
+    const started = runningSinceRef.current
+    const finished: Record<string, number> = {}
+    for (const state of dagStates) {
+      if (state.status === 'running') {
+        if (started[state.nodeId] == null) {
+          started[state.nodeId] = Date.now()
+        }
+        continue
+      }
+      const start = started[state.nodeId]
+      if (start !== undefined && (state.status === 'completed' || state.status === 'failed')) {
+        finished[state.nodeId] = Math.max(0, Date.now() - start)
+        delete started[state.nodeId]
+      } else if (state.status === 'pending' || state.status === 'cancelled') {
+        delete started[state.nodeId]
+      }
+    }
+    if (Object.keys(finished).length > 0) {
+      setDurationsMs((previous) => ({ ...previous, ...finished }))
+    }
+  }, [dagStates])
 
   const fail = (result: { code?: string; message?: string }): void => {
     setFeedback(`${result.code ?? 'error'}: ${result.message ?? ''}`)
@@ -116,6 +157,8 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
     setAutoRun(false)
     setRunId(null)
     setLoopCounts({})
+    setDurationsMs({})
+    runningSinceRef.current = {}
     resetDagStates()
     setFeedback(null)
   }
@@ -243,12 +286,34 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
           <Button size="sm" variant="outline" disabled={busy} onClick={() => void handleSave()}>
             {t('triad.workbench.save', 'Save')}
           </Button>
+          {onSaveAsPlaybook === undefined ? null : (
+            <Button size="sm" variant="outline" onClick={onSaveAsPlaybook}>
+              {t('triad.workbench.saveAsPlaybook', 'Save as playbook')}
+            </Button>
+          )}
           <Button size="sm" variant="ghost" disabled={!canReset} onClick={resetRun}>
             {t('triad.workbench.reset', 'Reset')}
           </Button>
           <Button size="sm" variant="outline" disabled={busy} onClick={onAddNode}>
             {t('triad.workbench.addNode', 'Add node')}
           </Button>
+        </div>
+        <div className="space-y-1 rounded-md border border-triad-border bg-triad-panel-field px-2.5 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-2xs">
+            <span className="font-medium text-triad-text-1">{waveText}</span>
+            <span className="text-triad-text-2">{countsText}</span>
+          </div>
+          <div
+            role="progressbar"
+            aria-label={t('triad.workbench.waveBarLabel', 'Wave progress')}
+            aria-valuenow={progressPct}
+            className="h-1.5 overflow-hidden rounded-full bg-triad-bg"
+          >
+            <div
+              className="h-full rounded-full bg-triad-beam"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
         </div>
         {feedback ? (
           <p role="status" className={FEEDBACK}>
@@ -274,6 +339,8 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
           template={template}
           selectedNodeId={selectedNodeId}
           busy={busy}
+          loopCounts={loopCounts}
+          durationsMs={durationsMs}
           onChangeTemplate={changeTemplate}
           onSelectNode={setSelectedNodeId}
         />

@@ -36241,7 +36241,6 @@
       "configLoadFailed": "The saved Triad config could not be loaded; saving is disabled until the file is fixed.",
       "viewRuns": "Runs",
       "viewFlow": "Flow",
-      "viewDag": "DAG",
       "viewDiscuss": "Discuss"
     },
     "sidebar": {
@@ -36251,12 +36250,12 @@
       "newFlow": "New blank flow",
       "newFlowName": "New workflow",
       "builtin": "Built-in workflows",
-      "saved": "Saved workflows",
-      "savedEmpty": "No saved workflows yet.",
-      "deleteTemplate": "Delete saved workflow",
+      "saved": "Saved playbooks",
+      "savedEmpty": "No saved playbooks yet.",
       "agents": "Detected agents",
       "noAgents": "No agents detected yet.",
-      "nodeCount": "{{count}} nodes"
+      "nodeCount": "{{count}} nodes",
+      "importJson": "Import JSON"
     },
     "workbench": {
       "goalLabel": "Run goal",
@@ -36267,7 +36266,13 @@
       "reset": "Reset",
       "addNode": "Add node",
       "reworkNoEdge": "No loop edge is attached to this node.",
-      "reworkRequested": "Rework requested."
+      "reworkRequested": "Rework requested.",
+      "doneCount": "Done {{count}}",
+      "failedCount": "Failed {{count}}",
+      "runningCount": "Running {{count}}",
+      "saveAsPlaybook": "Save as playbook",
+      "waveBarLabel": "Wave progress",
+      "waveProgress": "Wave {{current}} / {{total}}"
     },
     "web": {
       "desktopOnly": "Triad Mode requires the Orca desktop app."
@@ -36342,7 +36347,11 @@
       "conditionOnFailure": "On failure",
       "loopCount": "Loop iterations",
       "worktree": "Worktree",
-      "templateSelect": "Workflow template"
+      "templateSelect": "Workflow template",
+      "autoLayout": "Auto layout",
+      "closeLoopEditor": "Close loop editor",
+      "worktreeIsolated": "Isolated",
+      "worktreeShared": "Shared"
     },
     "pipeline": {
       "approve": "Approve gate",
@@ -36359,7 +36368,8 @@
       "itemAria": "{{provider}} quota: {{detail}}",
       "refresh": "Refresh quota",
       "showAll": "All provider quotas",
-      "refreshProvider": "Refresh {{provider}} quota"
+      "refreshProvider": "Refresh {{provider}} quota",
+      "shortLabel": "Quotas"
     },
     "folderBlocked": "Arena requires a Git repository.",
     "launcher": {
@@ -36492,7 +36502,37 @@
       "emptyBody": "Run this node to start a session. Its latest summary appears here.",
       "latestSummary": "Latest summary",
       "noSummary": "No summary reported for this node yet.",
-      "openInOrca": "Open in Orca terminal"
+      "openInOrca": "Open in Orca terminal",
+      "compact": "Compact",
+      "large": "Large",
+      "resize": "Resize live session"
+    },
+    "playbook": {
+      "close": "Close",
+      "copyJson": "Copy JSON",
+      "copyName": "{{name}} (copy)",
+      "defaultBadge": "Default",
+      "defaultFlag": "Set as default playbook",
+      "delete": "Delete",
+      "description": "Description",
+      "dialogDescription": "Edit details or move this workflow as JSON.",
+      "duplicate": "Duplicate",
+      "editMeta": "Edit details",
+      "editTitle": "Edit playbook details",
+      "exportJson": "Export JSON",
+      "fileLabel": "Load from .json file",
+      "importButton": "Import playbook",
+      "importExportTitle": "Import / export playbook",
+      "importPlaceholder": "Paste JSON here",
+      "jsonLabel": "Playbook JSON",
+      "loopCount": "{{count}} loops",
+      "name": "Name",
+      "nameRequired": "Playbook name is required.",
+      "save": "Save",
+      "setDefault": "Set default",
+      "tabExport": "Export",
+      "tabImport": "Import",
+      "tags": "Tags (comma-separated)"
     }
   },
   "agentHooks": {

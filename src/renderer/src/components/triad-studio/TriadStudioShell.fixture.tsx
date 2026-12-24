@@ -119,13 +119,17 @@ function quotaState(): RateLimitState {
       provider: 'claude',
       status: 'ok',
       session: quotaWindow(),
-      weekly: quotaWindow({
-        usedPercent: 18,
-        windowMinutes: 10080,
-        resetDescription: 'Thu 09:00'
-      })
+      weekly: quotaWindow({ usedPercent: 18, windowMinutes: 10080, resetDescription: 'Thu 09:00' })
     }),
-    codex: provider({ provider: 'codex', status: 'fetching' })
+    codex: provider({ provider: 'codex', status: 'fetching' }),
+    deepseek: provider({
+      provider: 'deepseek',
+      prepaidBalance: {
+        available: true,
+        entries: [{ currencyCode: 'USD', total: 4.2, granted: 0.2, toppedUp: 4 }]
+      }
+    }),
+    deepseekApiKeyConfigured: true
   })
 }
 
@@ -175,6 +179,29 @@ function stubTriadPhase2(): void {
   p.deleteThread = () => Promise.resolve({ ok: true })
 }
 
+const PLAYBOOK_META = {
+  'default-triad-dag': {
+    description: 'Default coordinator, executor, and advisor review workflow.',
+    tags: ['review', 'starter'],
+    isDefault: true,
+    updatedAt: NOW
+  }
+}
+
+function stubPlaybookMeta(): void {
+  window.api.triadPlaybookMeta = {
+    listPlaybookMeta: async () => ({ ok: true, meta: PLAYBOOK_META, warnings: [] }),
+    savePlaybookMeta: async (input) => ({
+      ok: true,
+      value:
+        input.meta === undefined
+          ? PLAYBOOK_META
+          : { ...PLAYBOOK_META, [input.templateId]: input.meta }
+    }),
+    deletePlaybookMeta: async () => ({ ok: true, value: PLAYBOOK_META })
+  }
+}
+
 function boot(options: BootOptions = {}): void {
   const capabilities = options.capabilities ?? SUPPORTED
   useTriadStudioStore.setState({
@@ -189,7 +216,9 @@ function boot(options: BootOptions = {}): void {
     ? () => Promise.reject(new Error(options.reject))
     : () => Promise.resolve(capabilities)
   window.api.triad.getSnapshot = () => Promise.resolve(options.snapshot ?? EMPTY_SNAPSHOT)
+  window.api.rateLimits.get = async () => quotaState()
   stubTriadPhase2()
+  stubPlaybookMeta()
 }
 
 function ShellFrame(): React.JSX.Element {
@@ -200,90 +229,13 @@ function ShellFrame(): React.JSX.Element {
   )
 }
 
-const AWATING_GATE_RUN: TriadRunRecord = {
-  id: 'run-pipeline-gate',
-  mode: 'pipeline',
-  workspaceKind: 'git',
-  projectId: repo.id,
-  prompt: 'Ship the Triad Phase 1C multi-model console and verify every rendered state.',
-  flowMode: 'semi-auto',
-  status: 'awaiting_gate',
-  createdAt: NOW - 12 * MINUTE,
-  updatedAt: NOW - 2 * MINUTE,
-  stages: [
-    {
-      role: 'coordinator',
-      agent: 'claude',
-      status: 'completed',
-      worktreeId: 'wt-pipeline-1',
-      sessionId: 'sess-pipeline-1',
-      summary: 'Scoped the change set and confirmed the shared contract.',
-      startedAt: NOW - 12 * MINUTE,
-      finishedAt: NOW - 9 * MINUTE
-    },
-    {
-      role: 'executor',
-      agent: 'codex',
-      status: 'awaiting_gate',
-      worktreeId: 'wt-pipeline-1',
-      sessionId: 'sess-pipeline-2',
-      summary: 'Patch ready for advisor approval before merge.',
-      startedAt: NOW - 9 * MINUTE
-    },
-    { role: 'advisor', agent: 'antigravity', status: 'pending' }
-  ]
-}
+const AWATING_GATE_RUN: TriadRunRecord = JSON.parse(
+  '{"id":"run-pipeline-gate","mode":"pipeline","workspaceKind":"git","projectId":"repo-orca","prompt":"Ship the Triad Phase 1C multi-model console and verify every rendered state.","flowMode":"semi-auto","status":"awaiting_gate","createdAt":1797747480000,"updatedAt":1797748080000,"stages":[{"role":"coordinator","agent":"claude","status":"completed","worktreeId":"wt-pipeline-1","sessionId":"sess-pipeline-1","summary":"Scoped the change set and confirmed the shared contract.","startedAt":1797747480000,"finishedAt":1797747660000},{"role":"executor","agent":"codex","status":"awaiting_gate","worktreeId":"wt-pipeline-1","sessionId":"sess-pipeline-2","summary":"Patch ready for advisor approval before merge.","startedAt":1797747660000},{"role":"advisor","agent":"antigravity","status":"pending"}]}'
+)
 
-const ARENA_RUN: TriadRunRecord = {
-  id: 'run-arena-review',
-  mode: 'arena',
-  workspaceKind: 'git',
-  projectId: repo.id,
-  prompt: 'Compare three implementations of the quota ribbon and pick the most robust one.',
-  flowMode: 'semi-auto',
-  status: 'completed',
-  createdAt: NOW - 40 * MINUTE,
-  updatedAt: NOW - 5 * MINUTE,
-  winnerCompetitorId: 'arena-slot-1',
-  competitors: [
-    {
-      id: 'arena-slot-1',
-      slot: 1,
-      agent: 'claude',
-      worktreeId: 'wt-arena-claude',
-      branch: 'triad/arena-claude',
-      status: 'completed',
-      summary: 'Winner. Clearest quota ring implementation with tooltip detail.',
-      cleanupEligible: false,
-      startedAt: NOW - 40 * MINUTE,
-      finishedAt: NOW - 20 * MINUTE
-    },
-    {
-      id: 'arena-slot-2',
-      slot: 2,
-      agent: 'codex',
-      worktreeId: 'wt-arena-codex',
-      branch: 'triad/arena-codex',
-      status: 'completed',
-      summary: 'Complete but denser layout.',
-      cleanupEligible: true,
-      startedAt: NOW - 40 * MINUTE,
-      finishedAt: NOW - 22 * MINUTE
-    },
-    {
-      id: 'arena-slot-3',
-      slot: 3,
-      agent: 'antigravity',
-      worktreeId: 'wt-arena-antigravity',
-      branch: 'triad/arena-antigravity',
-      status: 'failed',
-      error: 'Build failed: missing token import.',
-      cleanupEligible: true,
-      startedAt: NOW - 40 * MINUTE,
-      finishedAt: NOW - 30 * MINUTE
-    }
-  ]
-}
+const ARENA_RUN: TriadRunRecord = JSON.parse(
+  '{"id":"run-arena-review","mode":"arena","workspaceKind":"git","projectId":"repo-orca","prompt":"Compare three implementations of the quota ribbon and pick the most robust one.","flowMode":"semi-auto","status":"completed","createdAt":1797745800000,"updatedAt":1797747900000,"winnerCompetitorId":"arena-slot-1","competitors":[{"id":"arena-slot-1","slot":1,"agent":"claude","worktreeId":"wt-arena-claude","branch":"triad/arena-claude","status":"completed","summary":"Winner. Clearest quota ring implementation with tooltip detail.","cleanupEligible":false,"startedAt":1797745800000,"finishedAt":1797747000000},{"id":"arena-slot-2","slot":2,"agent":"codex","worktreeId":"wt-arena-codex","branch":"triad/arena-codex","status":"completed","summary":"Complete but denser layout.","cleanupEligible":true,"startedAt":1797745800000,"finishedAt":1797746880000},{"id":"arena-slot-3","slot":3,"agent":"antigravity","worktreeId":"wt-arena-antigravity","branch":"triad/arena-antigravity","status":"failed","error":"Build failed: missing token import.","cleanupEligible":true,"startedAt":1797745800000,"finishedAt":1797746400000}]}'
+)
 
 const DUPLICATED_WARNING = 'roles.advisor.agent: unknown agent "gemini-cli"; reset to empty.'
 

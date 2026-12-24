@@ -8,7 +8,9 @@ import {
   appendForwardDependencyEdge,
   applyFlowNodePositionChange,
   buildTriadFlowNodesAndEdges,
+  computeTriadAutoLayoutPositions,
   mergeTriadDetectedAgents,
+  TRIAD_FLOW_LOOP_EDGE_TYPE,
   TRIAD_FLOW_NODE_TYPE
 } from './triad-flow-mapper'
 
@@ -125,23 +127,137 @@ describe('buildTriadFlowNodesAndEdges', () => {
     ])
     const loops = graph.edges.filter((edge) => edge.id.startsWith('loop-'))
     expect(
-      loops.map((edge) => [edge.id, edge.source, edge.target, edge.label, edge.style])
+      loops.map((edge) => [edge.id, edge.source, edge.target, edge.type, edge.data, edge.style])
     ).toEqual([
       [
         'loop-retry-build',
         'build',
         'plan',
-        'On failure 2/3',
+        TRIAD_FLOW_LOOP_EDGE_TYPE,
+        {
+          loopEdgeId: 'retry-build',
+          condition: 'on-failure',
+          conditionLabel: 'On failure',
+          count: 2,
+          maxIterations: 3,
+          laneIndex: 0,
+          active: true
+        },
         { stroke: 'var(--triad-ember)', strokeDasharray: '6 4', strokeWidth: 1.5 }
       ],
       [
         'loop-manual-loop',
         'review',
         'plan',
-        'Manual 1/2',
+        TRIAD_FLOW_LOOP_EDGE_TYPE,
+        {
+          loopEdgeId: 'manual-loop',
+          condition: 'manual',
+          conditionLabel: 'Manual',
+          count: 1,
+          maxIterations: 2,
+          laneIndex: 1,
+          active: true
+        },
         { stroke: 'var(--triad-ember)', strokeDasharray: '6 4', strokeWidth: 1.5 }
       ]
     ])
+  })
+
+  it('animates running forward edges, highlights completed ones, and projects extended node fields', () => {
+    const graph = buildTriadFlowNodesAndEdges(
+      template([
+        node('plan', {
+          roleLabel: 'Coordinator',
+          agent: 'claude',
+          model: 'claude-sonnet',
+          reasoningEffort: 'high',
+          worktreePolicy: 'isolated'
+        }),
+        node('build', {
+          dependsOn: ['plan'],
+          reasoningEffort: 'medium',
+          worktreePolicy: 'shared'
+        }),
+        node('done', { dependsOn: ['plan'] })
+      ]),
+      {
+        states: [
+          { nodeId: 'plan', status: 'completed', attemptCount: 1 },
+          { nodeId: 'build', status: 'running', attemptCount: 2 },
+          { nodeId: 'done', status: 'completed', attemptCount: 1 }
+        ],
+        durationsMs: { plan: 1200, build: 450 }
+      }
+    )
+    const edgesById = new Map(graph.edges.map((edge) => [edge.id, edge]))
+    expect(edgesById.get('forward-plan-build')).toMatchObject({
+      animated: true,
+      className: 'triad-edge-flowing',
+      type: 'smoothstep',
+      style: { stroke: 'var(--triad-beam)', strokeWidth: 1.5 }
+    })
+    const completedEdge = edgesById.get('forward-plan-done')
+    expect(completedEdge).toMatchObject({
+      type: 'smoothstep',
+      style: { stroke: 'var(--triad-signal)', strokeWidth: 1.5 }
+    })
+    expect(completedEdge?.animated).toBeUndefined()
+    expect(completedEdge?.className).toBeUndefined()
+    expect(graph.nodes[0]?.data).toMatchObject({
+      roleLabel: 'Coordinator',
+      agent: 'claude',
+      model: 'claude-sonnet',
+      reasoningEffort: 'high',
+      durationMs: 1200,
+      worktreePolicy: 'isolated',
+      status: 'completed',
+      attemptCount: 1
+    })
+    expect(graph.nodes[1]?.data).toMatchObject({
+      reasoningEffort: 'medium',
+      durationMs: 450,
+      worktreePolicy: 'shared',
+      status: 'running',
+      attemptCount: 2
+    })
+  })
+})
+
+describe('computeTriadAutoLayoutPositions', () => {
+  it('recomputes non-overlapping wave rows and preserves fields without mutating input', () => {
+    const input = template([
+      node('plan', {
+        position: { x: 99, y: -99 },
+        agent: 'claude',
+        model: 'claude-sonnet',
+        reasoningEffort: 'high',
+        worktreePolicy: 'isolated'
+      }),
+      node('build', { dependsOn: ['plan'] }),
+      node('review', { dependsOn: ['plan'] }),
+      node('ship', { dependsOn: ['build', 'review'] })
+    ])
+    const laid = computeTriadAutoLayoutPositions(input)
+    const positions = laid.nodes.map((item) => item.position ?? null)
+    expect(positions).toEqual([
+      { x: 0, y: 0 },
+      { x: 280, y: -84 },
+      { x: 280, y: 84 },
+      { x: 560, y: 0 }
+    ])
+    expect(
+      new Set(positions.map((position) => (position ? `${position.x}:${position.y}` : 'missing')))
+        .size
+    ).toBe(laid.nodes.length)
+    expect(laid.nodes[0]).toMatchObject({
+      agent: 'claude',
+      model: 'claude-sonnet',
+      reasoningEffort: 'high',
+      worktreePolicy: 'isolated',
+      position: { x: 0, y: 0 }
+    })
+    expect(input.nodes[0]?.position).toEqual({ x: 99, y: -99 })
   })
 })
 

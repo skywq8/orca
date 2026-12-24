@@ -2,7 +2,8 @@ import type { Edge, Node } from '@xyflow/react'
 import type {
   TriadDagNode,
   TriadDagTemplate,
-  TriadNodePosition
+  TriadNodePosition,
+  TriadWorktreePolicy
 } from '../../../../shared/triad-studio/triad-dag-contract'
 import type { TriadDagNodeRuntimePayload } from '../../../../shared/triad-studio/triad-phase2-channels'
 import type { TriadStageStatus } from '../../../../shared/triad-studio/triad-types'
@@ -13,14 +14,19 @@ import type {
 import { computeDagWaves } from './triad-dag-waves'
 
 export const TRIAD_FLOW_NODE_TYPE = 'triadNode'
+export const TRIAD_FLOW_LOOP_EDGE_TYPE = 'triadLoopEdge'
 export const TRIAD_FLOW_WAVE_GAP_X = 280
 export const TRIAD_FLOW_WAVE_GAP_Y = 140
+const TRIAD_FLOW_AUTO_LAYOUT_GAP_Y = 168
 
 export type TriadFlowNodeData = {
   label: string
   roleLabel?: string
   agent?: string
   model?: string
+  reasoningEffort?: string
+  durationMs?: number
+  worktreePolicy?: TriadWorktreePolicy
   status: TriadStageStatus
   attemptCount: number
   summary?: string
@@ -34,6 +40,7 @@ export type TriadFlowProjection = {
   summaries?: Readonly<Record<string, string>>
   worktreeIds?: Readonly<Record<string, string>>
   sessionIds?: Readonly<Record<string, string>>
+  durationsMs?: Readonly<Record<string, number>>
   loopCounts?: Readonly<TriadLoopEdgeCountMap>
   loopConditionLabel?: (condition: TriadLoopEdgeCondition) => string
 }
@@ -41,17 +48,31 @@ export type TriadFlowProjection = {
 export type TriadFlowNode = Node<TriadFlowNodeData>
 export type TriadFlowGraph = { nodes: TriadFlowNode[]; edges: Edge[] }
 
-function resolveWavePositions(nodes: readonly TriadDagNode[]): Map<string, TriadNodePosition> {
+function resolveWavePositions(
+  nodes: readonly TriadDagNode[],
+  gapY = TRIAD_FLOW_WAVE_GAP_Y
+): Map<string, TriadNodePosition> {
   const positions = new Map<string, TriadNodePosition>()
   for (const { waveIndex, nodeIds } of computeDagWaves(nodes)) {
     nodeIds.forEach((nodeId, index) =>
       positions.set(nodeId, {
         x: waveIndex * TRIAD_FLOW_WAVE_GAP_X,
-        y: (index - (nodeIds.length - 1) / 2) * TRIAD_FLOW_WAVE_GAP_Y
+        y: (index - (nodeIds.length - 1) / 2) * gapY
       })
     )
   }
   return positions
+}
+
+export function computeTriadAutoLayoutPositions(template: TriadDagTemplate): TriadDagTemplate {
+  const positions = resolveWavePositions(template.nodes, TRIAD_FLOW_AUTO_LAYOUT_GAP_Y)
+  return {
+    ...template,
+    nodes: template.nodes.map((node) => {
+      const position = positions.get(node.id)
+      return position === undefined ? node : { ...node, position }
+    })
+  }
 }
 
 function hasDependencyPath(nodes: readonly TriadDagNode[], from: string, to: string): boolean {
@@ -91,6 +112,9 @@ export function buildTriadFlowNodesAndEdges(
         roleLabel: node.roleLabel,
         agent: node.agent,
         model: node.model,
+        reasoningEffort: node.reasoningEffort,
+        durationMs: projection.durationsMs?.[node.id],
+        worktreePolicy: node.worktreePolicy,
         status: state?.status ?? 'pending',
         attemptCount: state?.attemptCount ?? 0,
         summary: projection.summaries?.[node.id],
@@ -111,32 +135,52 @@ export function buildTriadFlowNodesAndEdges(
         continue
       }
       seenForward.add(key)
+      const sourceStatus = states.get(dependency)?.status ?? 'pending'
+      const targetStatus = states.get(node.id)?.status ?? 'pending'
+      const running = sourceStatus === 'running' || targetStatus === 'running'
+      const completed = sourceStatus === 'completed' && targetStatus === 'completed'
       edges.push({
         id: `forward-${dependency}-${node.id}`,
         source: dependency,
         target: node.id,
         type: 'smoothstep',
-        style: { stroke: 'var(--triad-border-strong)', strokeWidth: 1.5 }
+        ...(running ? { animated: true, className: 'triad-edge-flowing' } : {}),
+        style: {
+          stroke: running
+            ? 'var(--triad-beam)'
+            : completed
+              ? 'var(--triad-signal)'
+              : 'var(--triad-border-strong)',
+          strokeWidth: 1.5
+        }
       })
     }
   }
+  let laneIndex = 0
   for (const edge of template.loopEdges ?? []) {
     const { fromNodeId: from, toNodeId: to } = edge
     if (from === to || !nodeIds.has(from) || !nodeIds.has(to)) {
       continue
     }
-    const condition = projection.loopConditionLabel?.(edge.condition) ?? edge.condition
+    const conditionLabel = projection.loopConditionLabel?.(edge.condition) ?? edge.condition
+    const count = projection.loopCounts?.[edge.id] ?? 0
     edges.push({
       id: `loop-${edge.id}`,
       source: from,
       target: to,
-      type: 'smoothstep',
-      label: `${condition} ${projection.loopCounts?.[edge.id] ?? 0}/${edge.maxIterations}`,
-      style: { stroke: 'var(--triad-ember)', strokeDasharray: '6 4', strokeWidth: 1.5 },
-      labelStyle: { fill: 'var(--triad-text-2)', fontSize: 10 },
-      labelBgStyle: { fill: 'var(--triad-surface)' },
-      labelShowBg: true
+      type: TRIAD_FLOW_LOOP_EDGE_TYPE,
+      data: {
+        loopEdgeId: edge.id,
+        condition: edge.condition,
+        conditionLabel,
+        count,
+        maxIterations: edge.maxIterations,
+        laneIndex,
+        active: count > 0
+      },
+      style: { stroke: 'var(--triad-ember)', strokeDasharray: '6 4', strokeWidth: 1.5 }
     })
+    laneIndex += 1
   }
   return { nodes, edges }
 }

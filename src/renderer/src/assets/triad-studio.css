@@ -100,11 +100,65 @@
   filter: var(--triad-wave-filter);
 }
 
+@keyframes triad-node-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--triad-beam) 0%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--triad-beam) 22%, transparent);
+  }
+}
+
+@keyframes triad-edge-flow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes triad-loop-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 0 color-mix(in srgb, var(--triad-ember) 0%, transparent));
+  }
+  50% {
+    opacity: 0.72;
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--triad-ember) 55%, transparent));
+  }
+}
+
+.triad-node-running {
+  animation: triad-node-breathe 1.8s ease-in-out infinite;
+}
+
+.triad-edge-flowing,
+.triad-edge-flowing .react-flow__edge-path {
+  stroke-dasharray: 6 4;
+  animation: triad-edge-flow 0.9s linear infinite;
+}
+
+.triad-edge-loop-active {
+  animation: triad-loop-pulse 1.4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .triad-panel-frost {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background: var(--triad-surface);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .triad-node-running,
+  .triad-edge-flowing,
+  .triad-edge-flowing .react-flow__edge-path,
+  .triad-edge-loop-active {
+    animation: none;
   }
 }
 

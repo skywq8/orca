@@ -36143,7 +36143,6 @@
       "configLoadFailed": "无法加载已保存的 Triad 配置；在文件修复之前，保存功能已被禁用。",
       "viewRuns": "运行",
       "viewFlow": "流程",
-      "viewDag": "DAG",
       "viewDiscuss": "讨论"
     },
     "sidebar": {
@@ -36153,12 +36152,12 @@
       "newFlow": "新建空白流程",
       "newFlowName": "新工作流",
       "builtin": "内置工作流",
-      "saved": "已保存的工作流",
-      "savedEmpty": "尚未保存任何工作流。",
-      "deleteTemplate": "删除已保存的工作流",
+      "saved": "已保存的编排组",
+      "savedEmpty": "尚未保存任何编排组。",
       "agents": "已检测到的 Agent",
       "noAgents": "尚未检测到 Agent。",
-      "nodeCount": "{{count}} 个节点"
+      "nodeCount": "{{count}} 个节点",
+      "importJson": "导入 JSON"
     },
     "workbench": {
       "goalLabel": "运行目标",
@@ -36169,7 +36168,13 @@
       "reset": "重置",
       "addNode": "添加节点",
       "reworkNoEdge": "此节点未关联循环边。",
-      "reworkRequested": "已请求返工。"
+      "reworkRequested": "已请求返工。",
+      "doneCount": "已完成 {{count}}",
+      "failedCount": "失败 {{count}}",
+      "runningCount": "运行中 {{count}}",
+      "saveAsPlaybook": "另存为编排组",
+      "waveBarLabel": "波次进度",
+      "waveProgress": "波次 {{current}} / {{total}}"
     },
     "web": {
       "desktopOnly": "Triad 模式需要使用 Orca 桌面应用。"
@@ -36244,7 +36249,11 @@
       "conditionOnFailure": "失败时",
       "loopCount": "循环迭代",
       "worktree": "工作树",
-      "templateSelect": "工作流模板"
+      "templateSelect": "工作流模板",
+      "autoLayout": "自动排版",
+      "closeLoopEditor": "关闭循环编辑",
+      "worktreeIsolated": "隔离",
+      "worktreeShared": "共享"
     },
     "pipeline": {
       "approve": "批准门禁",
@@ -36261,7 +36270,8 @@
       "itemAria": "{{provider}} 额度：{{detail}}",
       "refresh": "刷新额度",
       "showAll": "全部提供方额度",
-      "refreshProvider": "刷新 {{provider}} 额度"
+      "refreshProvider": "刷新 {{provider}} 额度",
+      "shortLabel": "额度"
     },
     "folderBlocked": "竞技场需要 Git 仓库。",
     "launcher": {
@@ -36394,7 +36404,37 @@
       "emptyBody": "运行此节点以启动会话。最新摘要将显示在此处。",
       "latestSummary": "最新摘要",
       "noSummary": "此节点尚未报告摘要。",
-      "openInOrca": "在 Orca 终端中打开"
+      "openInOrca": "在 Orca 终端中打开",
+      "compact": "紧凑",
+      "large": "大尺寸",
+      "resize": "调整实时会话高度"
+    },
+    "playbook": {
+      "close": "关闭",
+      "copyJson": "复制 JSON",
+      "copyName": "{{name}}（副本）",
+      "defaultBadge": "默认",
+      "defaultFlag": "设为默认编排组",
+      "delete": "删除",
+      "description": "描述",
+      "dialogDescription": "编辑详情或以 JSON 迁移此工作流。",
+      "duplicate": "复制",
+      "editMeta": "编辑详情",
+      "editTitle": "编辑编排组详情",
+      "exportJson": "导出 JSON",
+      "fileLabel": "从 .json 文件加载",
+      "importButton": "导入编排组",
+      "importExportTitle": "导入 / 导出编排组",
+      "importPlaceholder": "在此粘贴 JSON",
+      "jsonLabel": "编排组 JSON",
+      "loopCount": "{{count}} 个循环",
+      "name": "名称",
+      "nameRequired": "编排组名称为必填项。",
+      "save": "保存",
+      "setDefault": "设为默认",
+      "tabExport": "导出",
+      "tabImport": "导入",
+      "tags": "标签（以逗号分隔）"
     }
   },
   "agentHooks": {
