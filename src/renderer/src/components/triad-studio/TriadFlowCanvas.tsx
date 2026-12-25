@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/select'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTriadDagRunStore } from '@/store/triad-studio/triad-dag-run-store'
 import { useTriadPhase2Store } from '@/store/triad-studio/triad-phase2-store'
 import { useTriadStudioStore } from '@/store/triad-studio/triad-studio-store'
@@ -41,11 +42,13 @@ import {
   buildTriadFlowNodesAndEdges as buildFlow,
   computeTriadAutoLayoutPositions,
   connectTriadFlowNodes,
+  mergeTriadDetectedAgents,
   removeTriadFlowElements,
   TRIAD_FLOW_LOOP_EDGE_TYPE,
   TRIAD_FLOW_NODE_TYPE
 } from './triad-flow-mapper'
 import type { TriadFlowNode } from './triad-flow-mapper'
+import { countMissingTriadNodeAgents } from './triad-auto-loop'
 import { appendTriadRolePresetNode, TRIAD_ROLE_PRESETS } from './triad-flow-presets'
 import type { TriadRolePresetId } from './triad-flow-presets'
 
@@ -110,6 +113,18 @@ export type TriadFlowCanvasProps = {
   onRequestRework?: (nodeId: string) => void
 }
 
+export function useTriadDetectedAgents(): string[] {
+  const storeAgents = useAppStoreKey('detectedAgentIds')
+  const snapshotAgents = useTriadStudioStore((state) => state.snapshot?.detectedAgents)
+  return mergeTriadDetectedAgents(storeAgents, snapshotAgents)
+}
+
+export function useTriadMissingAgentCount(nodes: TriadDagTemplate['nodes']): number {
+  const roles = useTriadStudioStore((state) => state.snapshot?.config.roles)
+  const detectedAgents = useTriadDetectedAgents()
+  return countMissingTriadNodeAgents(nodes, roles, detectedAgents)
+}
+
 export function TriadFlowCanvas(props: TriadFlowCanvasProps): React.JSX.Element {
   return (
     <ReactFlowProvider>
@@ -141,6 +156,7 @@ function TriadFlowCanvasInner(props: TriadFlowCanvasProps): React.JSX.Element {
   const nodeSessionIds = useTriadPhase2Store((state) => state.nodeSessionIds)
   const diffByWorktreeId = useTriadDagRunStore((s) => s.diffByWorktreeId)
   const roles = useTriadStudioStore((state) => state.snapshot?.config.roles)
+  const detectedAgents = useTriadDetectedAgents()
   const projection = useMemo(
     () => ({
       states: dagStates,
@@ -151,6 +167,7 @@ function TriadFlowCanvasInner(props: TriadFlowCanvasProps): React.JSX.Element {
       durationsMs,
       loopCounts,
       roles,
+      detectedAgents,
       loopConditionLabel: (condition: TriadLoopEdgeCondition) => conditionLabel(t, condition)
     }),
     [
@@ -162,6 +179,7 @@ function TriadFlowCanvasInner(props: TriadFlowCanvasProps): React.JSX.Element {
       durationsMs,
       loopCounts,
       roles,
+      detectedAgents,
       t
     ]
   )

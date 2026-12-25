@@ -36,6 +36,18 @@ describe('TRIAD_ROLE_PRESETS', () => {
       ['advisor', 'shared']
     ])
   })
+
+  it('requires the standard VERDICT convention in redteam and auditor prompts', () => {
+    const prompts = TRIAD_ROLE_PRESETS.filter(
+      (preset) => preset.id === 'redteam' || preset.id === 'auditor'
+    )
+    expect(prompts).toHaveLength(2)
+    for (const preset of prompts) {
+      expect(preset.promptTemplate).toContain('[VERDICT: APPROVE]')
+      expect(preset.promptTemplate).toContain('[VERDICT: REJECT]')
+      expect(preset.promptTemplate).toContain('[P0]')
+    }
+  })
 })
 
 describe('appendTriadRolePresetNode', () => {

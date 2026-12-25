@@ -10,18 +10,17 @@ import {
   type TriadDagTemplate
 } from '../../../../shared/triad-studio/triad-dag-contract'
 import type { TriadDagRunRecord } from '../../../../shared/triad-studio/triad-dag-run-history'
-import {
-  applyTriadLoopRework,
-  type TriadLoopEdgeCountMap
-} from '../../../../shared/triad-studio/triad-workflow-graph'
+import { applyTriadLoopRework as applyRework } from '../../../../shared/triad-studio/triad-workflow-graph'
 import { autoRunSignature, withRunGoal } from './TriadDagTemplateSettings'
 import { TriadDagRunHistorySheet } from './TriadDagRunHistorySheet'
-import { TriadFlowCanvas } from './TriadFlowCanvas'
+import { TriadFlowCanvas, useTriadMissingAgentCount } from './TriadFlowCanvas'
 import { TriadNodeInspectorDrawer } from './TriadNodeInspectorDrawer'
 import { TriadTopShadeDrawer } from './TriadTopShadeDrawer'
 import { refreshTriadRunDiffs, useTriadDagRunSync } from './use-triad-dag-run-sync'
 import { computeDagWaves, evaluateDagAutoRun } from './triad-dag-waves'
 import { withReworkNote } from './triad-flow-presets'
+import { TriadAutoLoopPolicySelect } from './TriadAutoLoopPolicySelect'
+import { decideTriadAutoLoopAction, TRIAD_DEFAULT_AUTO_LOOP_POLICY } from './triad-auto-loop'
 
 const ALERT = 'rounded-md border border-triad-border p-2.5 text-2xs break-words text-triad-text-2'
 const ERR = cn(ALERT, 'border-triad-ember/60 bg-triad-surface/95 text-triad-danger')
@@ -55,6 +54,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
   const { template, onChangeTemplate, onSaveAsPlaybook, projectId } = props
   const t = useTranslate()
   const dagWarnings = useTriadPhase2Store((state) => state.dagWarnings)
+  const nodeSummaries = useTriadPhase2Store((state) => state.nodeSummaries)
   const dagStates = useTriadPhase2Store((state) => state.dagStates)
   const dagPaused = useTriadPhase2Store((state) => state.dagPaused)
   const error = useTriadPhase2Store((state) => state.error)
@@ -69,12 +69,16 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
   const [autoRun, setAutoRun] = useState(false)
+  const [loopPolicy, setLoopPolicy] = useState<'off' | 'on-failure' | 'failure-and-reject'>(
+    TRIAD_DEFAULT_AUTO_LOOP_POLICY
+  )
   const [lastAutoRunDispatch, setLastAutoRunDispatch] = useState<string | null>(null)
-  const [loopCounts, setLoopCounts] = useState<TriadLoopEdgeCountMap>({})
+  const [loopCounts, setLoopCounts] = useState<Record<string, number>>({})
   const [reworkNodeId, setReworkNodeId] = useState<string | null>(null)
   const [reworkNote, setReworkNote] = useState('')
   const syncInput = { projectId, template, runGoal, runId, loopCounts }
   const [durationsMs, replaceDurations, markRestored] = useTriadDagRunSync(syncInput)
+  const missingCli = useTriadMissingAgentCount(template.nodes)
   const waves = useMemo(() => computeDagWaves(template.nodes), [template.nodes])
   const statusById = new Map(dagStates.map((state) => [state.nodeId, state.status]))
   const completedCount = dagStates.filter((state) => state.status === 'completed').length
@@ -82,6 +86,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
   const failedCount = dagStates.filter((state) => state.status === 'failed').length
   const totalNodes = template.nodes.length
   const progressPct = totalNodes === 0 ? 0 : Math.round((completedCount / totalNodes) * 100)
+  const barStyle = { width: `${progressPct}%` }
   const nextWave = waves.findIndex((wave) =>
     wave.nodeIds.some((id) => !['completed', 'cancelled'].includes(statusById.get(id) ?? ''))
   )
@@ -92,16 +97,24 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
   })
   const countsText = `${t('triad.workbench.doneCount', 'Done {{count}}', { count: completedCount })} · ${t('triad.workbench.runningCount', 'Running {{count}}', { count: runningCount })} · ${t('triad.workbench.failedCount', 'Failed {{count}}', { count: failedCount })}`
   const pausedHint = t('triad.dag.pausedHint', 'The run is paused until a gate is approved.')
+  const goalHint = t('triad.workbench.goalPlaceholder', 'Describe the goal for the next run step')
+  const cliWarn = t('triad.health.missingCount', '{{count}} missing CLI', { count: missingCli })
+  const noEdge = t('triad.workbench.reworkNoEdge', 'No loop edge is attached to this node.')
   const warnText = dagWarnings.join(' · ')
-
-  const fail = (result: { code?: string; message?: string }): void =>
-    setFeedback(`${result.code ?? 'error'}: ${result.message ?? ''}`)
+  const fail = (r: { code?: string; message?: string }): void =>
+    setFeedback(`${r.code ?? 'error'}: ${r.message ?? ''}`)
+  const failStop = (r: { code?: string; message?: string }): void => {
+    setAutoRun(false)
+    fail(r)
+  }
   const changeTemplate = (next: TriadDagTemplate): void => {
     setAutoRun(false)
     setLastAutoRunDispatch(null)
     onChangeTemplate(next)
   }
   const addNode = (): void => changeTemplate(addWorkflowNode(template, t))
+  const dispatchStep = (tpl: TriadDagTemplate, id: string, s: typeof dagStates, gates: string[]) =>
+    runDagStep({ template: tpl, runId: id, states: s, approvedGateIds: gates })
   const handleRunStep = async (approvedGateIds: string[]): Promise<void> => {
     if (busy) {
       return
@@ -113,17 +126,11 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
       return
     }
     const goal = runGoal.trim()
-    const nextTemplate =
-      goal.length === 0 ? checked.value.template : withRunGoal(checked.value.template, goal)
+    const nextTemplate = goal ? withRunGoal(checked.value.template, goal) : checked.value.template
     const nextRunId = runId ?? `dag-${nextTemplate.id}-${Date.now().toString(36)}`
     setBusy(true)
     setFeedback(null)
-    const result = await runDagStep({
-      template: nextTemplate,
-      runId: nextRunId,
-      states: dagStates,
-      approvedGateIds
-    })
+    const result = await dispatchStep(nextTemplate, nextRunId, dagStates, approvedGateIds)
     setRunId(nextRunId)
     setBusy(false)
     if (!result.ok) {
@@ -183,6 +190,39 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
     setFeedback(null)
     setAutoRun(!autoRun)
   }
+  const handleRework = async (id: string, note = '', edgeId = '', keep = false): Promise<void> => {
+    const edges = template.loopEdges ?? []
+    const edge =
+      edges.find((e) => e.id === edgeId) ??
+      edges.find((e) => e.fromNodeId === id || e.toNodeId === id)
+    if (edge === undefined) {
+      return failStop({ code: 'no_loop_edge', message: noEdge })
+    }
+    const checked = validateTriadDagTemplate(template)
+    if (!checked.ok) {
+      return failStop(checked)
+    }
+    const dag = checked.value.template
+    const reworked = applyRework({ template: dag, edgeId: edge.id, states: dagStates, loopCounts })
+    if (!reworked.ok) {
+      return failStop(reworked)
+    }
+    const runTemplate = withReworkNote(dag, edge.toNodeId, note)
+    const nextRunId = `dag-${dag.id}-${Date.now().toString(36)}`
+    setAutoRun(keep && autoRun)
+    setLastAutoRunDispatch(null)
+    setRunId(null)
+    setLoopCounts(reworked.value.loopCounts)
+    setBusy(true)
+    setFeedback(null)
+    const result = await dispatchStep(runTemplate, nextRunId, reworked.value.states, [])
+    setRunId(nextRunId)
+    setBusy(false)
+    if (!result.ok) {
+      return failStop(result)
+    }
+    setFeedback(t('triad.workbench.reworkRequested', 'Rework requested.'))
+  }
 
   const advanceAutoRun = useEffectEvent(() => {
     if (!autoRun || busy) {
@@ -196,6 +236,17 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
     }
     const decision = evaluateDagAutoRun(checked.value.template.nodes, dagStates)
     if (decision.action === 'wait') {
+      return
+    }
+    const loopInput = { ...syncInput, policy: loopPolicy, states: dagStates, nodeSummaries }
+    const loop = decideTriadAutoLoopAction({ ...loopInput, template: checked.value.template })
+    if (loop.action !== 'none') {
+      if (loop.action === 'rework') {
+        void handleRework(loop.fromNodeId ?? '', loop.note ?? '', loop.edgeId, true)
+        return
+      }
+      setAutoRun(false)
+      setFeedback(t('triad.autoLoop.limitReached', 'Max loops reached. Decide next step.'))
       return
     }
     if (decision.action === 'advance') {
@@ -217,62 +268,14 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
   })
   useEffect(() => void advanceAutoRun(), [autoRun, busy, dagStates])
 
-  const handleRework = async (nodeId: string, note = ''): Promise<void> => {
-    const edges = template.loopEdges ?? []
-    const edge =
-      edges.find((e) => e.fromNodeId === nodeId) ?? edges.find((e) => e.toNodeId === nodeId)
-    if (edge === undefined) {
-      const message = t('triad.workbench.reworkNoEdge', 'No loop edge is attached to this node.')
-      fail({ code: 'no_loop_edge', message })
-      return
-    }
-    const checked = validateTriadDagTemplate(template)
-    if (!checked.ok) {
-      fail(checked)
-      return
-    }
-    const reworked = applyTriadLoopRework({
-      template: checked.value.template,
-      edgeId: edge.id,
-      states: dagStates,
-      loopCounts
-    })
-    if (!reworked.ok) {
-      fail(reworked)
-      return
-    }
-    const runTemplate = withReworkNote(checked.value.template, edge.toNodeId, note)
-    const nextRunId = `dag-${checked.value.template.id}-${Date.now().toString(36)}`
-    setAutoRun(false)
-    setLastAutoRunDispatch(null)
-    setRunId(null)
-    setLoopCounts(reworked.value.loopCounts)
-    setBusy(true)
-    setFeedback(null)
-    const result = await runDagStep({
-      template: runTemplate,
-      runId: nextRunId,
-      states: reworked.value.states,
-      approvedGateIds: []
-    })
-    setRunId(nextRunId)
-    setBusy(false)
-    if (!result.ok) {
-      fail(result)
-      return
-    }
-    setFeedback(t('triad.workbench.reworkRequested', 'Rework requested.'))
-  }
-
-  const requestRework = (nodeId: string): void => {
-    const edges = template.loopEdges ?? []
-    if (!edges.some((e) => e.fromNodeId === nodeId || e.toNodeId === nodeId)) {
-      setFeedback(t('triad.workbench.reworkNoEdge', 'No loop edge is attached to this node.'))
+  const requestRework = (id: string): void => {
+    if (!(template.loopEdges ?? []).some((e) => e.fromNodeId === id || e.toNodeId === id)) {
+      setFeedback(noEdge)
       return
     }
     setSelectedNodeId(null)
     setReworkNote('')
-    setReworkNodeId(nodeId)
+    setReworkNodeId(id)
   }
 
   const confirmRework = (): void => {
@@ -302,15 +305,14 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
             value={runGoal}
             disabled={busy}
             aria-label={t('triad.workbench.goalLabel', 'Run goal')}
-            placeholder={t(
-              'triad.workbench.goalPlaceholder',
-              'Describe the goal for the next run step'
-            )}
+            placeholder={goalHint}
             onChange={(event) => setRunGoal(event.target.value)}
           />
           <Button size="sm" disabled={busy} onClick={() => void handleRunStep([])}>
             {t('triad.workbench.runStep', 'Run step')}
           </Button>
+          <TriadAutoLoopPolicySelect value={loopPolicy} onChange={setLoopPolicy} />
+          {missingCli > 0 ? <span className="text-2xs text-triad-ember">{cliWarn}</span> : null}
           <Button size="sm" variant="outline" onClick={toggleAutoRun}>
             {autoRun ? t('triad.dag.pauseAutoRun', 'Pause') : t('triad.dag.autoRun', 'Auto-run')}
           </Button>
@@ -360,17 +362,10 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
             aria-valuenow={progressPct}
             className="h-1.5 overflow-hidden rounded-full bg-triad-bg"
           >
-            <div
-              className="h-full rounded-full bg-triad-beam"
-              style={{ width: `${progressPct}%` }}
-            />
+            <div className="h-full rounded-full bg-triad-beam" style={barStyle} />
           </div>
         </div>
-        {feedback ? (
-          <p role="status" className={FEEDBACK}>
-            {feedback}
-          </p>
-        ) : null}
+        {feedback ? <output className={FEEDBACK}>{feedback}</output> : null}
         {dagPaused ? <p className="text-2xs text-triad-text-3">{pausedHint}</p> : null}
         {error ? (
           <p role="alert" className={ERR}>

@@ -1,5 +1,5 @@
 import { Handle, Position } from '@xyflow/react'
-import { Check, RotateCcw, Undo2 } from 'lucide-react'
+import { AlertTriangle, Check, RotateCcw, Undo2 } from 'lucide-react'
 import { createContext, useContext } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -28,7 +28,8 @@ const TITLE = 'min-w-0 flex-1 truncate text-xs font-medium text-triad-text-1'
 const STATUS_BADGE = 'rounded-full border border-triad-border px-1.5 text-2xs text-triad-text-2'
 const DURATION = 'text-2xs text-triad-text-3'
 const LOOP_BADGE = 'flex items-center gap-0.5 text-2xs text-triad-ember'
-const ROLE_CLASS = 'mt-1 text-2xs font-medium text-triad-text-2'
+const HEALTH_BADGE = 'flex items-center gap-0.5 text-triad-ember'
+const ROLE_CLASS = 'mt-1 flex flex-wrap items-center gap-1 text-2xs font-medium text-triad-text-2'
 const META_CLASS = 'mt-0.5 truncate text-2xs text-triad-text-3'
 const WORKTREE_CLASS = 'mt-0.5 truncate text-2xs text-triad-text-3'
 const SUMMARY_CLASS = 'mt-1 truncate border-t border-triad-border pt-1 text-2xs text-triad-text-3'
@@ -125,6 +126,11 @@ export function TriadStatusNode({ id, data, selected }: TriadStatusNodeProps): R
   const approve = data.status === 'awaiting_gate' ? actions.onApproveGate : undefined
   const reworkable = data.status === 'completed' || data.status === 'failed'
   const rework = data.hasLoopEdge === true && reworkable ? actions.onRequestRework : undefined
+  const healthLabel = t('triad.health.missingAgent', 'Not detected')
+  const healthTitle = t(
+    'triad.health.missingAgentTooltip',
+    'This agent CLI is not detected on this machine.'
+  )
   const cls = cn(
     NODE_BASE,
     tone.border,
@@ -149,7 +155,17 @@ export function TriadStatusNode({ id, data, selected }: TriadStatusNodeProps): R
           <TriadDiffBadge diffSummary={data.diffSummary} />
         ) : null}
       </div>
-      {roleLine.length > 0 ? <div className={ROLE_CLASS}>{roleLine}</div> : null}
+      {roleLine.length > 0 || data.agentHealth === 'missing' ? (
+        <div className={ROLE_CLASS}>
+          {roleLine}
+          {data.agentHealth === 'missing' ? (
+            <span className={HEALTH_BADGE} title={healthTitle}>
+              <AlertTriangle aria-hidden="true" className="size-3" />
+              {healthLabel}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {meta.length > 0 ? <div className={META_CLASS}>{meta}</div> : null}
       {worktree.length > 0 ? <div className={WORKTREE_CLASS}>{worktree}</div> : null}
       {data.summary ? <div className={SUMMARY_CLASS}>{data.summary}</div> : null}
@@ -215,7 +231,7 @@ export function presetCopy(t: Translate): Record<TriadRolePresetId, TriadRolePre
       roleLabel: t('triad.presets.redteamRole', 'Advisor'),
       promptTemplate: t(
         'triad.presets.redteamPrompt',
-        'Challenge the plan and implementation: list the weakest assumptions, concrete risks, and missing tests.'
+        'Challenge the plan and implementation: list the weakest assumptions, concrete risks, and missing tests. End with [VERDICT: APPROVE] or [VERDICT: REJECT] and mark blocking issues as [P0].'
       )
     },
     auditor: {
@@ -223,7 +239,7 @@ export function presetCopy(t: Translate): Record<TriadRolePresetId, TriadRolePre
       roleLabel: t('triad.presets.auditorRole', 'Advisor'),
       promptTemplate: t(
         'triad.presets.auditorPrompt',
-        'Audit the final result against the acceptance checks and summarize residual risks.'
+        'Audit the final result against the acceptance checks and summarize residual risks. End with [VERDICT: APPROVE] or [VERDICT: REJECT] and mark blocking issues as [P0].'
       )
     }
   }

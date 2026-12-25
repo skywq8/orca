@@ -36364,6 +36364,18 @@
       "approveGate": "Approve gate",
       "requestRework": "Request rework"
     },
+    "autoLoop": {
+      "label": "Auto-loop",
+      "off": "Off",
+      "onFailure": "On failure",
+      "failureAndReject": "Failure and reject",
+      "limitReached": "Max loops reached. Decide next step."
+    },
+    "health": {
+      "missingAgent": "Not detected",
+      "missingAgentTooltip": "This agent CLI is not detected on this machine.",
+      "missingCount": "{{count}} missing CLI"
+    },
     "presets": {
       "plannerLabel": "Planner",
       "plannerRole": "Coordinator",
@@ -36373,10 +36385,10 @@
       "executorPrompt": "Implement the assigned steps in your worktree, then report changed files and how you verified them.",
       "redteamLabel": "Red Team",
       "redteamRole": "Advisor",
-      "redteamPrompt": "Challenge the plan and implementation: list the weakest assumptions, concrete risks, and missing tests.",
+      "redteamPrompt": "Challenge the plan and implementation: list the weakest assumptions, concrete risks, and missing tests. End with [VERDICT: APPROVE] or [VERDICT: REJECT] and mark blocking issues as [P0].",
       "auditorLabel": "Auditor",
       "auditorRole": "Advisor",
-      "auditorPrompt": "Audit the final result against the acceptance checks and summarize residual risks."
+      "auditorPrompt": "Audit the final result against the acceptance checks and summarize residual risks. End with [VERDICT: APPROVE] or [VERDICT: REJECT] and mark blocking issues as [P0]."
     },
     "pipeline": {
       "approve": "Approve gate",

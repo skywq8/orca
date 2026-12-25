@@ -15,6 +15,7 @@ import {
   type TriadLoopEdgeCountMap
 } from '../../../../shared/triad-studio/triad-workflow-graph'
 import { computeDagWaves } from './triad-dag-waves'
+import { checkTriadNodeAgentHealth, type TriadNodeAgentHealth } from './triad-auto-loop'
 
 export const TRIAD_FLOW_NODE_TYPE = 'triadNode'
 export const TRIAD_FLOW_LOOP_EDGE_TYPE = 'triadLoopEdge'
@@ -31,6 +32,7 @@ export type TriadFlowNodeData = {
   roleLabel?: string
   agent?: string
   resolvedAgent?: string
+  agentHealth?: TriadNodeAgentHealth
   hasLoopEdge?: boolean
   gateBefore?: boolean
   model?: string
@@ -56,23 +58,19 @@ export type TriadFlowProjection = {
   loopCounts?: Readonly<TriadLoopEdgeCountMap>
   loopConditionLabel?: (condition: TriadLoopEdgeCondition) => string
   roles?: TriadRoleMap
+  detectedAgents?: readonly string[]
 }
 
 export type TriadFlowNode = Node<TriadFlowNodeData>
 export type TriadFlowGraph = { nodes: TriadFlowNode[]; edges: Edge[] }
 
-function resolveWavePositions(
-  nodes: readonly TriadDagNode[],
-  gapY = TRIAD_FLOW_WAVE_GAP_Y
-): Map<string, TriadNodePosition> {
+function resolveWavePositions(nodes: readonly TriadDagNode[], gapY = TRIAD_FLOW_WAVE_GAP_Y) {
   const positions = new Map<string, TriadNodePosition>()
   for (const { waveIndex, nodeIds } of computeDagWaves(nodes)) {
-    nodeIds.forEach((nodeId, index) =>
-      positions.set(nodeId, {
-        x: waveIndex * TRIAD_FLOW_WAVE_GAP_X,
-        y: (index - (nodeIds.length - 1) / 2) * gapY
-      })
-    )
+    nodeIds.forEach((nodeId, index) => {
+      const y = (index - (nodeIds.length - 1) / 2) * gapY
+      positions.set(nodeId, { x: waveIndex * TRIAD_FLOW_WAVE_GAP_X, y })
+    })
   }
   return positions
 }
@@ -107,8 +105,7 @@ export function resolveTriadNodeAgentLabel(
   roles: Readonly<Record<string, { readonly agent: string }>> | undefined
 ): string | undefined {
   const raw = (rawAgent ?? '').trim()
-  const mapped = roles?.[raw]?.agent.trim() ?? ''
-  return mapped.length > 0 ? mapped : raw.length > 0 ? raw : undefined
+  return roles?.[raw]?.agent.trim() || raw || undefined
 }
 
 export function buildTriadFlowNodesAndEdges(
@@ -125,6 +122,7 @@ export function buildTriadFlowNodesAndEdges(
     const loopCount = loopEdges
       .filter((edge) => edge.fromNodeId === node.id || edge.toNodeId === node.id)
       .reduce((total, edge) => total + (projection.loopCounts?.[edge.id] ?? 0), 0)
+    const resolvedAgent = resolveTriadNodeAgentLabel(node.agent, projection.roles)
     return {
       id: node.id,
       type: TRIAD_FLOW_NODE_TYPE,
@@ -133,7 +131,8 @@ export function buildTriadFlowNodesAndEdges(
         label: node.label,
         roleLabel: node.roleLabel,
         agent: node.agent,
-        resolvedAgent: resolveTriadNodeAgentLabel(node.agent, projection.roles),
+        resolvedAgent,
+        agentHealth: checkTriadNodeAgentHealth(resolvedAgent, projection.detectedAgents),
         hasLoopEdge: loopEdges.some((edge) => edge.fromNodeId === node.id),
         gateBefore: node.gateBefore,
         model: node.model,

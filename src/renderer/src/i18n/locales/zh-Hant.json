@@ -36327,6 +36327,18 @@
       "approveGate": "核准門禁",
       "requestRework": "請求重工"
     },
+    "autoLoop": {
+      "label": "自動迴圈",
+      "off": "關閉",
+      "onFailure": "失敗時",
+      "failureAndReject": "失敗與拒絕時",
+      "limitReached": "已達最大迴圈次數，請決定下一步。"
+    },
+    "health": {
+      "missingAgent": "未偵測到",
+      "missingAgentTooltip": "本機未偵測到該代理程式 CLI。",
+      "missingCount": "缺少 {{count}} 個 CLI"
+    },
     "presets": {
       "plannerLabel": "規劃者",
       "plannerRole": "協調者",
@@ -36336,10 +36348,10 @@
       "executorPrompt": "在你的工作區中實作分配的步驟，然後回報改動檔案及驗證方式。",
       "redteamLabel": "紅隊",
       "redteamRole": "顧問",
-      "redteamPrompt": "質疑計畫與實作：列出最薄弱的假設、具體風險和缺失的測試。",
+      "redteamPrompt": "質疑計畫與實作：列出最薄弱的假設、具體風險和缺失的測試。最後附上 [VERDICT: APPROVE] 或 [VERDICT: REJECT]，並將阻礙性問題標為 [P0]。",
       "auditorLabel": "稽核員",
       "auditorRole": "顧問",
-      "auditorPrompt": "對照驗收檢查項稽核最終結果，並總結殘餘風險。"
+      "auditorPrompt": "對照驗收檢查項稽核最終結果，並總結殘餘風險。最後附上 [VERDICT: APPROVE] 或 [VERDICT: REJECT]，並將阻礙性問題標為 [P0]。"
     },
     "pipeline": {
       "approve": "核准門禁",

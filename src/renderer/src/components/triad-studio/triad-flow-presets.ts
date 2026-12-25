@@ -44,14 +44,14 @@ export const TRIAD_ROLE_PRESETS: readonly TriadRolePreset[] = [
     role: 'advisor',
     worktreePolicy: 'isolated',
     promptTemplate:
-      'Challenge the plan and implementation: list the weakest assumptions, concrete risks, and missing tests.'
+      'Challenge the plan and implementation: list the weakest assumptions, concrete risks, and missing tests. End with [VERDICT: APPROVE] or [VERDICT: REJECT] and mark blocking issues as [P0].'
   },
   {
     id: 'auditor',
     role: 'advisor',
     worktreePolicy: 'shared',
     promptTemplate:
-      'Audit the final result against the acceptance checks and summarize residual risks.'
+      'Audit the final result against the acceptance checks and summarize residual risks. End with [VERDICT: APPROVE] or [VERDICT: REJECT] and mark blocking issues as [P0].'
   }
 ]
 

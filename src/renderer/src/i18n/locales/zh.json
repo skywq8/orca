@@ -36266,6 +36266,18 @@
       "approveGate": "批准门禁",
       "requestRework": "请求返工"
     },
+    "autoLoop": {
+      "label": "自动回环",
+      "off": "关闭",
+      "onFailure": "失败时",
+      "failureAndReject": "失败与拒绝时",
+      "limitReached": "已达最大回环次数，请决定下一步。"
+    },
+    "health": {
+      "missingAgent": "未检测到",
+      "missingAgentTooltip": "本机未检测到该智能体 CLI。",
+      "missingCount": "缺失 {{count}} 个 CLI"
+    },
     "presets": {
       "plannerLabel": "规划者",
       "plannerRole": "协调者",
@@ -36275,10 +36287,10 @@
       "executorPrompt": "在你的工作区中实现分配的步骤，然后汇报改动文件及验证方式。",
       "redteamLabel": "红队",
       "redteamRole": "顾问",
-      "redteamPrompt": "质疑计划与实现：列出最薄弱的假设、具体风险和缺失的测试。",
+      "redteamPrompt": "质疑计划与实现：列出最薄弱的假设、具体风险和缺失的测试。最后附上 [VERDICT: APPROVE] 或 [VERDICT: REJECT]，并将阻塞性问题标为 [P0]。",
       "auditorLabel": "审计员",
       "auditorRole": "顾问",
-      "auditorPrompt": "对照验收检查项审计最终结果，并总结残余风险。"
+      "auditorPrompt": "对照验收检查项审计最终结果，并总结残余风险。最后附上 [VERDICT: APPROVE] 或 [VERDICT: REJECT]，并将阻塞性问题标为 [P0]。"
     },
     "pipeline": {
       "approve": "批准门禁",
