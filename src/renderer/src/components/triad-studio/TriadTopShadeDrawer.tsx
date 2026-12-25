@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { useTriadDagRunStore } from '@/store/triad-studio/triad-dag-run-store'
 import { useTriadPhase2Store } from '@/store/triad-studio/triad-phase2-store'
 import { useTriadStudioStore } from '@/store/triad-studio/triad-studio-store'
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
@@ -21,6 +22,7 @@ import type {
 import type { TriadRoleMap, TriadStageStatus } from '../../../../shared/triad-studio/triad-types'
 import { cn } from '@/lib/class-names'
 import { extractTriadLivePreviewLine, pickTriadShadePreviewNode } from './triad-shade-preview'
+import { TriadDiffBadge } from './TriadFlowNodeCard'
 
 const NativeChatView = lazy(() => import('@/components/native-chat/NativeChatView'))
 
@@ -92,6 +94,7 @@ export function TriadTopShadeDrawer({
   const nodeWorktreeIds = useTriadPhase2Store((state) => state.nodeWorktreeIds)
   const nodeSessionIds = useTriadPhase2Store((state) => state.nodeSessionIds)
   const liveDeltas = useTriadPhase2Store((state) => state.liveDeltas)
+  const diffByWorktreeId = useTriadDagRunStore((state) => state.diffByWorktreeId)
   const stateById = useMemo(
     () => new Map(dagStates.map((state) => [state.nodeId, state])),
     [dagStates]
@@ -117,6 +120,7 @@ export function TriadTopShadeDrawer({
   )
   const activeStatus: TriadStageStatus = stateById.get(activeNode?.id ?? '')?.status ?? 'pending'
   const activeWorktreeId = activeNode === undefined ? undefined : nodeWorktreeIds[activeNode.id]
+  const activeDiff = activeWorktreeId ? diffByWorktreeId[activeWorktreeId] : undefined
   const activeSessionId = activeNode === undefined ? undefined : nodeSessionIds[activeNode.id]
   const activeSummary = activeNode === undefined ? undefined : nodeSummaries[activeNode.id]
   const target = useMemo(() => structuredAgentSessionTargetForHost(LOCAL_EXECUTION_HOST_ID), [])
@@ -234,6 +238,7 @@ export function TriadTopShadeDrawer({
             {L.openInOrca}
           </Button>
         )}
+        {activeDiff === undefined ? null : <TriadDiffBadge diffSummary={activeDiff} />}
         {!canApprove ? null : (
           <Button
             type="button"

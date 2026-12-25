@@ -36560,6 +36560,28 @@
       "tabExport": "Export",
       "tabImport": "Import",
       "tags": "Tags (comma-separated)"
+    },
+    "runHistory": {
+      "completedNodes": "{{done}}/{{total}} nodes completed",
+      "delete": "Delete",
+      "description": "Resume a saved run or inspect its snapshot.",
+      "empty": "No saved runs yet.",
+      "goalEmpty": "No goal recorded.",
+      "loading": "Loading run history…",
+      "open": "Run history",
+      "resume": "Resume",
+      "status": {
+        "completed": "Completed",
+        "failed": "Failed",
+        "paused": "Paused",
+        "running": "Running"
+      },
+      "title": "Run history",
+      "view": "View"
+    },
+    "diff": {
+      "files": "{{count}} files",
+      "openInOrca": "Open diff in Orca"
     }
   },
   "agentHooks": {

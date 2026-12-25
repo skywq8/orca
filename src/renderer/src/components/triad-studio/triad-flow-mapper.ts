@@ -7,6 +7,7 @@ import type {
   TriadWorktreePolicy
 } from '../../../../shared/triad-studio/triad-dag-contract'
 import type { TriadDagNodeRuntimePayload } from '../../../../shared/triad-studio/triad-phase2-channels'
+import type { TriadWorktreeDiffSummary } from '../../../../shared/triad-studio/triad-dag-run-channels'
 import type { TriadRoleMap, TriadStageStatus } from '../../../../shared/triad-studio/triad-types'
 import {
   TRIAD_LOOP_DEFAULT_MAX_ITERATIONS,
@@ -40,6 +41,7 @@ export type TriadFlowNodeData = {
   attemptCount: number
   summary?: string
   worktreeId?: string
+  diffSummary?: TriadWorktreeDiffSummary
   sessionId?: string
   loopCount: number
 }
@@ -48,6 +50,7 @@ export type TriadFlowProjection = {
   states?: readonly TriadDagNodeRuntimePayload[]
   summaries?: Readonly<Record<string, string>>
   worktreeIds?: Readonly<Record<string, string>>
+  diffByWorktreeId?: Readonly<Record<string, TriadWorktreeDiffSummary>>
   sessionIds?: Readonly<Record<string, string>>
   durationsMs?: Readonly<Record<string, number>>
   loopCounts?: Readonly<TriadLoopEdgeCountMap>
@@ -117,6 +120,7 @@ export function buildTriadFlowNodesAndEdges(
   const loopEdges = template.loopEdges ?? []
   const nodes = template.nodes.map((node): TriadFlowNode => {
     const state = states.get(node.id)
+    const wtId = projection.worktreeIds?.[node.id]
     const position = node.position ?? autoPositions.get(node.id) ?? { x: 0, y: 0 }
     const loopCount = loopEdges
       .filter((edge) => edge.fromNodeId === node.id || edge.toNodeId === node.id)
@@ -139,7 +143,8 @@ export function buildTriadFlowNodesAndEdges(
         status: state?.status ?? 'pending',
         attemptCount: state?.attemptCount ?? 0,
         summary: projection.summaries?.[node.id],
-        worktreeId: projection.worktreeIds?.[node.id],
+        worktreeId: wtId,
+        diffSummary: wtId === undefined ? undefined : projection.diffByWorktreeId?.[wtId],
         sessionId: projection.sessionIds?.[node.id],
         loopCount
       }

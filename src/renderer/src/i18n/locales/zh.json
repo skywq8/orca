@@ -36462,6 +36462,28 @@
       "tabExport": "导出",
       "tabImport": "导入",
       "tags": "标签（以逗号分隔）"
+    },
+    "runHistory": {
+      "completedNodes": "{{done}}/{{total}} 个节点已完成",
+      "delete": "删除",
+      "description": "续跑已保存的运行或查看其快照。",
+      "empty": "暂无已保存的运行。",
+      "goalEmpty": "未记录目标。",
+      "loading": "正在加载运行历史…",
+      "open": "运行历史",
+      "resume": "续跑",
+      "status": {
+        "completed": "已完成",
+        "failed": "失败",
+        "paused": "已暂停",
+        "running": "运行中"
+      },
+      "title": "运行历史",
+      "view": "回放"
+    },
+    "diff": {
+      "files": "{{count}} 个文件",
+      "openInOrca": "在 Orca 中打开 Diff"
     }
   },
   "agentHooks": {

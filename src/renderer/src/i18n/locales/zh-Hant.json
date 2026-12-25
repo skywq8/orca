@@ -36523,6 +36523,28 @@
       "tabExport": "匯出",
       "tabImport": "匯入",
       "tags": "標籤（以逗號分隔）"
+    },
+    "runHistory": {
+      "completedNodes": "{{done}}/{{total}} 個節點已完成",
+      "delete": "刪除",
+      "description": "續跑已儲存的執行或檢視其快照。",
+      "empty": "尚無已儲存的執行。",
+      "goalEmpty": "未記錄目標。",
+      "loading": "正在載入執行歷史…",
+      "open": "執行歷史",
+      "resume": "續跑",
+      "status": {
+        "completed": "已完成",
+        "failed": "失敗",
+        "paused": "已暫停",
+        "running": "執行中"
+      },
+      "title": "執行歷史",
+      "view": "回放"
+    },
+    "diff": {
+      "files": "{{count}} 個檔案",
+      "openInOrca": "在 Orca 中開啟 Diff"
     }
   },
   "agentHooks": {

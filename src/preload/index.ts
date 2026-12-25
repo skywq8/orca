@@ -102,6 +102,7 @@ import { triadApi } from './api/triad/triad-bridge'
 import { triadPhase2Api } from './api/triad/triad-phase2-bridge'
 import { triadLiveApi } from './api/triad/triad-live-bridge'
 import { triadPlaybookMetaApi } from './api/triad/triad-playbook-meta-bridge'
+import { triadDagRunApi } from './api/triad/triad-dag-run-bridge'
 import { plainSshTerminalApi } from './api/terminal/plain-ssh-terminal-bridge'
 import { legacyRelayBridgeApi } from './api/mobile/legacy-relay-bridge-api'
 import { automationsApi } from './api/automations/automations-bridge'
@@ -234,7 +235,8 @@ const api = {
   triad: triadApi,
   triadPhase2: triadPhase2Api,
   triadLive: triadLiveApi,
-  triadPlaybookMeta: triadPlaybookMetaApi
+  triadPlaybookMeta: triadPlaybookMetaApi,
+  triadDagRuns: triadDagRunApi
 } satisfies PreloadApi
 
 if (process.contextIsolated) {

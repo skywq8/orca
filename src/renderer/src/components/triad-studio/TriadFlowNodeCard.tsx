@@ -1,9 +1,11 @@
 import { Handle, Position } from '@xyflow/react'
 import { Check, RotateCcw, Undo2 } from 'lucide-react'
 import { createContext, useContext } from 'react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import type { TriadWorktreeDiffSummary } from '../../../../shared/triad-studio/triad-dag-run-channels'
 import type { TriadStageStatus } from '../../../../shared/triad-studio/triad-types'
 import type { TriadRolePresetCopy, TriadRolePresetId } from './triad-flow-presets'
 import type { TriadFlowNodeData } from './triad-flow-mapper'
@@ -75,6 +77,37 @@ function worktreeLabel(t: Translate, policy: TriadFlowNodeData['worktreePolicy']
       : ''
 }
 
+export type TriadDiffBadgeProps = {
+  diffSummary: TriadWorktreeDiffSummary
+}
+
+export function TriadDiffBadge({ diffSummary }: TriadDiffBadgeProps): React.JSX.Element | null {
+  const t = useTranslate()
+  if (!diffSummary.available || diffSummary.fileCount <= 0) {
+    return null
+  }
+  const files = t('triad.diff.files', '{{count}} files', { count: diffSummary.fileCount })
+  const label = t('triad.diff.openInOrca', 'Open diff in Orca')
+  return (
+    <Badge asChild variant="compactOutline">
+      <button
+        type="button"
+        className="orca-triad-flow-nodrag orca-triad-flow-nopan cursor-pointer"
+        aria-label={label}
+        title={label}
+        onClick={(event) => {
+          event.stopPropagation()
+          void window.api?.triad?.openInOrca({ worktreeId: diffSummary.worktreeId })
+        }}
+      >
+        <span className="text-triad-signal">{`+${diffSummary.added}`}</span>
+        <span className="text-triad-ember">{`-${diffSummary.removed}`}</span>
+        <span>{`· ${files}${diffSummary.truncated === true ? '+' : ''}`}</span>
+      </button>
+    </Badge>
+  )
+}
+
 export function TriadStatusNode({ id, data, selected }: TriadStatusNodeProps): React.JSX.Element {
   const t = useTranslate()
   const actions = useContext(TriadFlowNodeActionsContext)
@@ -111,6 +144,9 @@ export function TriadStatusNode({ id, data, selected }: TriadStatusNodeProps): R
             <RotateCcw aria-hidden="true" className="size-3" />
             {data.loopCount}
           </span>
+        ) : null}
+        {data.diffSummary?.available === true && data.diffSummary.fileCount > 0 ? (
+          <TriadDiffBadge diffSummary={data.diffSummary} />
         ) : null}
       </div>
       {roleLine.length > 0 ? <div className={ROLE_CLASS}>{roleLine}</div> : null}

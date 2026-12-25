@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/select'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTriadDagRunStore } from '@/store/triad-studio/triad-dag-run-store'
 import { useTriadPhase2Store } from '@/store/triad-studio/triad-phase2-store'
 import { useTriadStudioStore } from '@/store/triad-studio/triad-studio-store'
 import {
@@ -138,19 +139,31 @@ function TriadFlowCanvasInner(props: TriadFlowCanvasProps): React.JSX.Element {
   const nodeSummaries = useTriadPhase2Store((state) => state.nodeSummaries)
   const nodeWorktreeIds = useTriadPhase2Store((state) => state.nodeWorktreeIds)
   const nodeSessionIds = useTriadPhase2Store((state) => state.nodeSessionIds)
+  const diffByWorktreeId = useTriadDagRunStore((s) => s.diffByWorktreeId)
   const roles = useTriadStudioStore((state) => state.snapshot?.config.roles)
   const projection = useMemo(
     () => ({
       states: dagStates,
       summaries: nodeSummaries,
       worktreeIds: nodeWorktreeIds,
+      diffByWorktreeId,
       sessionIds: nodeSessionIds,
       durationsMs,
       loopCounts,
       roles,
       loopConditionLabel: (condition: TriadLoopEdgeCondition) => conditionLabel(t, condition)
     }),
-    [dagStates, nodeSummaries, nodeWorktreeIds, nodeSessionIds, durationsMs, loopCounts, roles, t]
+    [
+      dagStates,
+      nodeSummaries,
+      nodeWorktreeIds,
+      diffByWorktreeId,
+      nodeSessionIds,
+      durationsMs,
+      loopCounts,
+      roles,
+      t
+    ]
   )
   const graph = useMemo(() => buildFlow(template, projection), [template, projection])
   const nodes = useMemo(

@@ -47,6 +47,7 @@ import { createWebTriadApi } from './preload-api/triad/web-triad-api'
 import { createWebTriadPhase2Api } from './preload-api/triad/web-triad-phase2-api'
 import { createWebTriadLiveApi } from './preload-api/triad/web-triad-live-api'
 import { createWebTriadPlaybookMetaApi } from './preload-api/triad/web-triad-playbook-meta-api'
+import { createWebTriadDagRunApi } from './preload-api/triad/web-triad-dag-run-api'
 import { createHooksApi, createRuntimeNamespaceApi } from './preload-api/web-review-api'
 import { createWebJiraApi } from './preload-api/jira/web-jira-api'
 import { callRuntimeResult } from './runtime/client/web-runtime-calls'
@@ -226,6 +227,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     triad: createWebTriadApi(),
     triadPhase2: createWebTriadPhase2Api(),
     triadLive: createWebTriadLiveApi(),
-    triadPlaybookMeta: createWebTriadPlaybookMetaApi()
+    triadPlaybookMeta: createWebTriadPlaybookMetaApi(),
+    triadDagRuns: createWebTriadDagRunApi()
   }
 }

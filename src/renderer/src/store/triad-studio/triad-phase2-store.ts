@@ -6,6 +6,11 @@ import type { TriadGuardResult } from '../../../../shared/triad-studio/triad-typ
 import type { TriadLiveEventFrame } from '../../../../shared/triad-studio/triad-live-events'
 import type { TriadMarkManualNodeCompletedInput } from '../../../../shared/triad-studio/triad-live-bridge-contract'
 import {
+  deriveConfirmedFinishedNodes,
+  prepareTriadDagResumeStates,
+  type TriadDagRunRecord
+} from '../../../../shared/triad-studio/triad-dag-run-history'
+import {
   applyTriadLiveEvent,
   describeTriadResult,
   emptyTriadLiveDagSlice,
@@ -44,6 +49,7 @@ type TriadPhase2State = TriadLiveSliceState & {
   deleteTemplate: (templateId: string) => Promise<TriadGuardResult>
   runDagStep: (input: phase2.TriadDagRunStepInput) => Promise<phase2.TriadDagRunStepResult>
   resetDagStates: () => void
+  hydrateDagRun: (record: TriadDagRunRecord, resume: boolean) => void
   applyLiveEvent: (frame: TriadLiveEventFrame) => void
   subscribeLiveEvents: () => () => void
   markManualNodeCompleted: (input: TriadMarkManualNodeCompletedInput) => Promise<TriadGuardResult>
@@ -157,6 +163,24 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
   },
 
   resetDagStates: () => set({ ...emptyTriadLiveDagSlice(), dagPaused: false, error: null }),
+
+  hydrateDagRun: (record, resume) =>
+    set(() => {
+      const dagStates = resume
+        ? prepareTriadDagResumeStates(record.templateSnapshot, record.states)
+        : record.states.map((state) => ({ ...state }))
+      return {
+        dagStates,
+        liveFinishedNodes: deriveConfirmedFinishedNodes(dagStates),
+        nodeSummaries: { ...record.nodeSummaries },
+        nodeWorktreeIds: { ...record.nodeWorktreeIds },
+        nodeSessionIds: { ...record.nodeSessionIds },
+        liveDeltas: {},
+        activeDagRunId: record.runId,
+        dagPaused: record.status === 'paused',
+        error: null
+      }
+    }),
 
   applyLiveEvent: (frame) => set((state) => applyTriadLiveEvent(state, frame)),
 

@@ -82,6 +82,7 @@ export default function TriadStudioShell(): React.JSX.Element {
   const [runsSheetOpen, setRunsSheetOpen] = useState(false)
   const [configSheetOpen, setConfigSheetOpen] = useState(false)
   const [view, setView] = useState<string>('flow')
+  const [workbenchEpoch, setWorkbenchEpoch] = useState(0)
   const [template, setTemplate] = useState<TriadDagTemplate>(
     () => createTriadBuiltinWorkflowTemplates()[0] ?? createDefaultTriadDagTemplate()
   )
@@ -133,6 +134,7 @@ export default function TriadStudioShell(): React.JSX.Element {
   const handleSelectTemplate = (next: TriadDagTemplate): void => {
     defaultAppliedRef.current = true
     setTemplate(next)
+    setWorkbenchEpoch((epoch) => epoch + 1)
     setView('flow')
     setRunsSheetOpen(false)
     resetDagStates()
@@ -146,6 +148,7 @@ export default function TriadStudioShell(): React.JSX.Element {
       maxConcurrency: 1,
       nodes: []
     })
+    setWorkbenchEpoch((epoch) => epoch + 1)
     setView('flow')
     setRunsSheetOpen(false)
     resetDagStates()
@@ -156,6 +159,7 @@ export default function TriadStudioShell(): React.JSX.Element {
       await deletePlaybookMeta(templateId)
       if (template.id === templateId) {
         setTemplate(createTriadBuiltinWorkflowTemplates()[0] ?? createDefaultTriadDagTemplate())
+        setWorkbenchEpoch((epoch) => epoch + 1)
         resetDagStates()
       }
     }
@@ -317,10 +321,11 @@ export default function TriadStudioShell(): React.JSX.Element {
                     </TabsList>
                     <TabsContent value="flow" className="flex min-h-0 flex-col">
                       <TriadWorkflowWorkbench
-                        key={template.id}
+                        key={workbenchEpoch}
                         template={template}
                         onChangeTemplate={setTemplate}
                         onSaveAsPlaybook={() => setDialog({ kind: 'saveAs', template })}
+                        projectId={project?.id}
                       />
                     </TabsContent>
                     <TabsContent value="discuss" className="flex min-h-0 flex-col">
