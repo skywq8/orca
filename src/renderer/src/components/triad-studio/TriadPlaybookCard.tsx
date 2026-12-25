@@ -18,7 +18,7 @@ import type { TriadRole, TriadRoleMap } from '../../../../shared/triad-studio/tr
 
 const CARD = 'group rounded-md border px-2.5 py-2 transition-colors'
 const REVEAL =
-  'shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100'
+  'shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100'
 
 const isTriadRole = (value: string): value is TriadRole =>
   value === 'coordinator' || value === 'executor' || value === 'advisor'
@@ -109,7 +109,7 @@ export function TriadPlaybookCard(props: TriadPlaybookCardProps): React.JSX.Elem
             <span className="mt-1 block truncate text-2xs text-triad-text-3">{flow}</span>
           ) : null}
         </button>
-        <span className={REVEAL}>
+        <span className={cn(REVEAL, active && 'opacity-100')}>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button

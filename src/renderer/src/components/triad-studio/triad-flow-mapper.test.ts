@@ -1,15 +1,19 @@
+import { MarkerType } from '@xyflow/react'
 import { describe, expect, it } from 'vitest'
 import type {
   TriadDagLoopEdge,
   TriadDagNode,
   TriadDagTemplate
 } from '../../../../shared/triad-studio/triad-dag-contract'
+import { TRIAD_LOOP_DEFAULT_MAX_ITERATIONS } from '../../../../shared/triad-studio/triad-workflow-graph'
 import {
   appendForwardDependencyEdge,
   applyFlowNodePositionChange,
   buildTriadFlowNodesAndEdges,
   computeTriadAutoLayoutPositions,
+  connectTriadFlowNodes,
   mergeTriadDetectedAgents,
+  removeTriadFlowElements,
   TRIAD_FLOW_LOOP_EDGE_TYPE,
   TRIAD_FLOW_NODE_TYPE
 } from './triad-flow-mapper'
@@ -222,6 +226,73 @@ describe('buildTriadFlowNodesAndEdges', () => {
       attemptCount: 2
     })
   })
+
+  it('attaches closed arrow markers to forward and loop edges', () => {
+    const graph = buildTriadFlowNodesAndEdges(
+      template(
+        [node('plan'), node('build', { dependsOn: ['plan'] })],
+        [
+          {
+            id: 'retry',
+            fromNodeId: 'build',
+            toNodeId: 'plan',
+            condition: 'on-failure',
+            maxIterations: 2
+          }
+        ]
+      )
+    )
+    expect(graph.edges.map((edge) => [edge.id, edge.markerEnd])).toEqual([
+      [
+        'forward-plan-build',
+        { type: MarkerType.ArrowClosed, width: 16, height: 16, color: 'var(--triad-border-strong)' }
+      ],
+      [
+        'loop-retry',
+        { type: MarkerType.ArrowClosed, width: 16, height: 16, color: 'var(--triad-ember)' }
+      ]
+    ])
+  })
+
+  it('projects resolved role agents, loop sources, and gate flags', () => {
+    const graph = buildTriadFlowNodesAndEdges(
+      template(
+        [
+          node('plan', { agent: 'coordinator', gateBefore: true }),
+          node('build', { dependsOn: ['plan'], agent: 'executor' }),
+          node('review', { dependsOn: ['build'], agent: ' custom ' }),
+          node('ship', { dependsOn: ['review'] })
+        ],
+        [
+          {
+            id: 'retry',
+            fromNodeId: 'review',
+            toNodeId: 'plan',
+            condition: 'on-reject',
+            maxIterations: 2
+          }
+        ]
+      ),
+      {
+        roles: {
+          coordinator: { agent: ' claude ', enabled: true },
+          executor: { agent: 'codex', enabled: true },
+          advisor: { agent: '', enabled: true }
+        }
+      }
+    )
+    const data = new Map(graph.nodes.map((item) => [item.id, item.data]))
+    expect(data.get('plan')).toMatchObject({
+      resolvedAgent: 'claude',
+      hasLoopEdge: false,
+      gateBefore: true
+    })
+    expect(data.get('build')).toMatchObject({ resolvedAgent: 'codex', hasLoopEdge: false })
+    expect(data.get('review')).toMatchObject({ resolvedAgent: 'custom', hasLoopEdge: true })
+    expect(data.get('ship')?.resolvedAgent).toBeUndefined()
+    expect(data.get('ship')?.hasLoopEdge).toBe(false)
+    expect(data.get('build')?.gateBefore).toBeUndefined()
+  })
 })
 
 describe('computeTriadAutoLayoutPositions', () => {
@@ -299,6 +370,130 @@ describe('appendForwardDependencyEdge', () => {
     expect(base.nodes.find((item) => item.id === 'review')?.dependsOn).toEqual(['build'])
     expect(updated.nodes.find((item) => item.id === 'review')?.dependsOn).toEqual(['build', 'docs'])
     expect(appendForwardDependencyEdge(updated, 'docs', 'review')).toBe(updated)
+  })
+})
+
+describe('connectTriadFlowNodes', () => {
+  const chain = template([
+    node('plan'),
+    node('build', { dependsOn: ['plan'] }),
+    node('review', { dependsOn: ['build'] }),
+    node('docs')
+  ])
+
+  it('adds a trimmed forward dependency for new downstream links', () => {
+    const result = connectTriadFlowNodes(chain, ' docs ', ' review ')
+    expect(result.kind).toBe('forward')
+    expect(result.loopEdgeId).toBeUndefined()
+    expect(chain.nodes.find((item) => item.id === 'review')?.dependsOn).toEqual(['build'])
+    expect(result.template.nodes.find((item) => item.id === 'review')?.dependsOn).toEqual([
+      'build',
+      'docs'
+    ])
+  })
+
+  it('turns a reverse ancestor link into an on-reject loop edge', () => {
+    const result = connectTriadFlowNodes(chain, 'review', 'plan')
+    expect(result.kind).toBe('loop')
+    expect(result.loopEdgeId).toBe('rework-review-plan')
+    expect(result.template.nodes).toBe(chain.nodes)
+    expect(result.template.loopEdges).toEqual([
+      {
+        id: 'rework-review-plan',
+        fromNodeId: 'review',
+        toNodeId: 'plan',
+        condition: 'on-reject',
+        maxIterations: TRIAD_LOOP_DEFAULT_MAX_ITERATIONS
+      }
+    ])
+  })
+
+  it('returns noop for self, unknown, duplicate, and reverse-existing links', () => {
+    expect(connectTriadFlowNodes(chain, 'review', 'review')).toEqual({
+      template: chain,
+      kind: 'noop'
+    })
+    expect(connectTriadFlowNodes(chain, 'ghost', 'plan')).toEqual({ template: chain, kind: 'noop' })
+    expect(connectTriadFlowNodes(chain, 'plan', 'build')).toEqual({ template: chain, kind: 'noop' })
+    const looped = connectTriadFlowNodes(chain, 'review', 'plan').template
+    expect(connectTriadFlowNodes(looped, 'review', 'plan')).toEqual({
+      template: looped,
+      kind: 'noop'
+    })
+  })
+
+  it('suffixes loop edge ids that collide with unrelated existing loop edges', () => {
+    const occupied = template(chain.nodes, [
+      {
+        id: 'rework-review-plan',
+        fromNodeId: 'docs',
+        toNodeId: 'plan',
+        condition: 'manual',
+        maxIterations: 2
+      }
+    ])
+    const result = connectTriadFlowNodes(occupied, 'review', 'plan')
+    expect(result.kind).toBe('loop')
+    expect(result.loopEdgeId).toBe('rework-review-plan-2')
+    expect(result.template.loopEdges?.map((edge) => edge.id)).toEqual([
+      'rework-review-plan',
+      'rework-review-plan-2'
+    ])
+  })
+})
+
+describe('removeTriadFlowElements', () => {
+  const graph = template(
+    [
+      node('plan'),
+      node('build', { dependsOn: ['plan'] }),
+      node('review', { dependsOn: ['plan', 'build'] }),
+      node('ship', { dependsOn: ['review'] })
+    ],
+    [
+      {
+        id: 'retry-build',
+        fromNodeId: 'build',
+        toNodeId: 'plan',
+        condition: 'on-failure',
+        maxIterations: 2
+      },
+      {
+        id: 'retry-review',
+        fromNodeId: 'review',
+        toNodeId: 'build',
+        condition: 'on-reject',
+        maxIterations: 3
+      }
+    ]
+  )
+
+  it('deletes a node along with dependencies and loop edges touching it', () => {
+    const next = removeTriadFlowElements(graph, ['build'], [])
+    expect(next.nodes.map((item) => [item.id, item.dependsOn])).toEqual([
+      ['plan', []],
+      ['review', ['plan']],
+      ['ship', ['review']]
+    ])
+    expect(next.loopEdges).toEqual([])
+    expect(graph.nodes).toHaveLength(4)
+    expect(graph.loopEdges).toHaveLength(2)
+  })
+
+  it('removes only the forward dependency or loop edge named by id', () => {
+    const withoutForward = removeTriadFlowElements(graph, [], ['forward-plan-review'])
+    expect(withoutForward.nodes.find((item) => item.id === 'review')?.dependsOn).toEqual(['build'])
+    expect(withoutForward.loopEdges).toHaveLength(2)
+    const withoutLoop = removeTriadFlowElements(graph, [], ['loop-retry-build'])
+    expect(withoutLoop.loopEdges?.map((edge) => edge.id)).toEqual(['retry-review'])
+    expect(withoutLoop.nodes).toEqual(graph.nodes)
+    expect(removeTriadFlowElements(graph, [], ['forward-ghost-review', 'loop-missing'])).toBe(graph)
+  })
+
+  it('refuses to delete the last remaining node', () => {
+    const single = template([node('plan')])
+    expect(removeTriadFlowElements(single, ['plan'], [])).toBe(single)
+    expect(removeTriadFlowElements(graph, ['ghost'], [])).toBe(graph)
   })
 })
 

@@ -36272,6 +36272,10 @@
       "addNode": "Add node",
       "reworkNoEdge": "No loop edge is attached to this node.",
       "reworkRequested": "Rework requested.",
+      "reworkNoteLabel": "Rework note",
+      "reworkNotePlaceholder": "Add an optional note",
+      "reworkConfirm": "Confirm rework",
+      "reworkCancel": "Cancel",
       "doneCount": "Done {{count}}",
       "failedCount": "Failed {{count}}",
       "runningCount": "Running {{count}}",
@@ -36356,7 +36360,23 @@
       "autoLayout": "Auto layout",
       "closeLoopEditor": "Close loop editor",
       "worktreeIsolated": "Isolated",
-      "worktreeShared": "Shared"
+      "worktreeShared": "Shared",
+      "approveGate": "Approve gate",
+      "requestRework": "Request rework"
+    },
+    "presets": {
+      "plannerLabel": "Planner",
+      "plannerRole": "Coordinator",
+      "plannerPrompt": "Break the goal into clear steps, assign owners, and list acceptance checks before execution.",
+      "executorLabel": "Executor",
+      "executorRole": "Executor",
+      "executorPrompt": "Implement the assigned steps in your worktree, then report changed files and how you verified them.",
+      "redteamLabel": "Red Team",
+      "redteamRole": "Advisor",
+      "redteamPrompt": "Challenge the plan and implementation: list the weakest assumptions, concrete risks, and missing tests.",
+      "auditorLabel": "Auditor",
+      "auditorRole": "Advisor",
+      "auditorPrompt": "Audit the final result against the acceptance checks and summarize residual risks."
     },
     "pipeline": {
       "approve": "Approve gate",

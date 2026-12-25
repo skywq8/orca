@@ -56,8 +56,7 @@ function statusLabel(t: Translate, status: TriadStageStatus): string {
 function resolveShadeAgent(raw: string | undefined, roles: TriadRoleMap | undefined): AgentType {
   const agent = raw?.trim()
   if (agent === 'coordinator' || agent === 'executor' || agent === 'advisor') {
-    const mapped = roles?.[agent].agent.trim()
-    return mapped || 'unknown'
+    return roles?.[agent].agent.trim() || 'unknown'
   }
   return agent || 'unknown'
 }
@@ -65,14 +64,20 @@ function resolveShadeAgent(raw: string | undefined, roles: TriadRoleMap | undefi
 export type TriadTopShadeDrawerProps = {
   template: TriadDagTemplate
   selectedNodeId: string | null
+  busy?: boolean
   onSelectNode: (nodeId: string | null) => void
+  onApproveGate?: (nodeId: string) => void
+  onRequestRework?: (nodeId: string) => void
   defaultExpanded?: boolean
 }
 
 export function TriadTopShadeDrawer({
   template,
   selectedNodeId,
+  busy,
   onSelectNode,
+  onApproveGate,
+  onRequestRework,
   defaultExpanded = true
 }: TriadTopShadeDrawerProps): React.JSX.Element {
   const t = useTranslate()
@@ -132,6 +137,10 @@ export function TriadTopShadeDrawer({
   const chatAgent: AgentType = resolveShadeAgent(activeNode?.agent, roles)
   const activeDot = cn('size-2 shrink-0 rounded-full', DOT_TONE[activeStatus])
   const compacting = heightPx > COMPACT_HEIGHT
+  const loopFrom = (template.loopEdges ?? []).some((e) => e.fromNodeId === activeNode?.id)
+  const canApprove = activeStatus === 'awaiting_gate' && onApproveGate !== undefined
+  const reworkable = activeStatus === 'completed' || activeStatus === 'failed'
+  const canRework = loopFrom && reworkable && onRequestRework !== undefined
   const L = {
     title: t('triad.shade.title', 'Team live session'),
     strip: t('triad.shade.teamStrip', 'Team status'),
@@ -180,7 +189,7 @@ export function TriadTopShadeDrawer({
     setExpanded((value) => !value)
   }
   return (
-    <section className="flex flex-col gap-2 rounded-lg border border-triad-border bg-triad-surface p-3">
+    <section className="flex flex-col rounded-lg border border-triad-border bg-triad-surface p-3">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-xs font-medium text-triad-text-1">{L.title}</h2>
         <div
@@ -225,6 +234,28 @@ export function TriadTopShadeDrawer({
             {L.openInOrca}
           </Button>
         )}
+        {!canApprove ? null : (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            disabled={busy}
+            onClick={() => onApproveGate?.(activeNode?.id ?? '')}
+          >
+            {t('triad.flow.approveGate', 'Approve gate')}
+          </Button>
+        )}
+        {!canRework ? null : (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            disabled={busy}
+            onClick={() => onRequestRework?.(activeNode?.id ?? '')}
+          >
+            {t('triad.flow.requestRework', 'Request rework')}
+          </Button>
+        )}
         {expanded ? (
           <Button
             type="button"
@@ -252,7 +283,7 @@ export function TriadTopShadeDrawer({
         <div
           role="status"
           aria-label={L.livePreview}
-          className="flex min-w-0 items-center gap-1.5 border-t border-triad-border pt-2 text-2xs text-triad-text-2"
+          className="mt-2 flex min-w-0 items-center gap-1.5 border-t border-triad-border pt-2 text-2xs text-triad-text-2"
         >
           <span className={previewDot} aria-hidden="true" />
           <span className="shrink-0 font-medium text-triad-text-1">{previewNode.label}</span>
@@ -265,7 +296,7 @@ export function TriadTopShadeDrawer({
         <div
           className={cn(
             'flex flex-col',
-            expanded ? 'gap-2 border-t border-triad-border pt-2' : 'gap-0'
+            expanded ? 'mt-2 gap-2 border-t border-triad-border pt-2' : 'gap-0'
           )}
         >
           {expanded ? (
@@ -290,7 +321,7 @@ export function TriadTopShadeDrawer({
               className={cn(
                 'triad-shade-body min-h-0 shrink-0 overflow-hidden rounded-md border border-triad-border bg-triad-bg',
                 dragging && 'triad-shade-dragging',
-                !expanded && 'pointer-events-none opacity-0'
+                !expanded && 'border-0 pointer-events-none opacity-0'
               )}
               style={{ height: expanded ? heightPx : 0 }}
               aria-hidden={!expanded}
@@ -329,7 +360,7 @@ export function TriadTopShadeDrawer({
           ) : expanded ? (
             <div
               className={cn(
-                'flex min-h-0 shrink-0 flex-col gap-1 overflow-y-auto rounded-md border border-dashed border-triad-border bg-triad-panel-field p-3 scrollbar-sleek',
+                'triad-shade-body flex min-h-0 shrink-0 flex-col gap-1 overflow-y-auto rounded-md border border-dashed border-triad-border bg-triad-panel-field p-3 scrollbar-sleek',
                 dragging && 'triad-shade-dragging'
               )}
               style={{ height: heightPx }}

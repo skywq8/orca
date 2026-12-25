@@ -36235,6 +36235,10 @@
       "addNode": "新增節點",
       "reworkNoEdge": "此節點未關聯迴圈邊。",
       "reworkRequested": "已請求重工。",
+      "reworkNoteLabel": "重工意見",
+      "reworkNotePlaceholder": "新增可選意見",
+      "reworkConfirm": "確認重工",
+      "reworkCancel": "取消",
       "doneCount": "已完成 {{count}}",
       "failedCount": "失敗 {{count}}",
       "runningCount": "執行中 {{count}}",
@@ -36319,7 +36323,23 @@
       "autoLayout": "自動排版",
       "closeLoopEditor": "關閉迴圈編輯",
       "worktreeIsolated": "隔離",
-      "worktreeShared": "共用"
+      "worktreeShared": "共用",
+      "approveGate": "核准門禁",
+      "requestRework": "請求重工"
+    },
+    "presets": {
+      "plannerLabel": "規劃者",
+      "plannerRole": "協調者",
+      "plannerPrompt": "將目標拆解為清晰步驟，分配負責人，並在執行前列出驗收檢查項。",
+      "executorLabel": "執行者",
+      "executorRole": "執行者",
+      "executorPrompt": "在你的工作區中實作分配的步驟，然後回報改動檔案及驗證方式。",
+      "redteamLabel": "紅隊",
+      "redteamRole": "顧問",
+      "redteamPrompt": "質疑計畫與實作：列出最薄弱的假設、具體風險和缺失的測試。",
+      "auditorLabel": "稽核員",
+      "auditorRole": "顧問",
+      "auditorPrompt": "對照驗收檢查項稽核最終結果，並總結殘餘風險。"
     },
     "pipeline": {
       "approve": "核准門禁",

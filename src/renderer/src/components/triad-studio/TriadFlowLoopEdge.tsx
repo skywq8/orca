@@ -69,6 +69,7 @@ export function TriadFlowLoopEdge({
   targetY,
   selected,
   style,
+  markerEnd,
   data
 }: EdgeProps): React.JSX.Element {
   const selectLoopEdge = useContext(TriadLoopEdgeSelectContext)
@@ -82,6 +83,7 @@ export function TriadFlowLoopEdge({
         id={id}
         path={path}
         style={style}
+        markerEnd={markerEnd}
         interactionWidth={20}
         className={cn(loop.active && 'triad-edge-loop-active')}
       />

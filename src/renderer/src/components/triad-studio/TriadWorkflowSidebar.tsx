@@ -159,7 +159,8 @@ export function TriadWorkflowSidebar(props: TriadWorkflowSidebarProps): React.JS
                 type="button"
                 aria-expanded={builtinOpen}
                 title={builtinToggleTitle}
-                onClick={() => setBuiltinOverride(builtinOpen)}
+                disabled={needle.length > 0}
+                onClick={needle.length === 0 ? () => setBuiltinOverride(builtinOpen) : undefined}
                 className={BUILTIN_TOGGLE}
               >
                 {builtinOpen ? (
@@ -168,6 +169,7 @@ export function TriadWorkflowSidebar(props: TriadWorkflowSidebarProps): React.JS
                   <ChevronRight aria-hidden="true" className="size-3 shrink-0" />
                 )}
                 {builtinLabel}
+                <span className="ml-auto tabular-nums">{builtinMatches.length}</span>
               </button>
               {builtinOpen ? (
                 <ul className="space-y-1.5">

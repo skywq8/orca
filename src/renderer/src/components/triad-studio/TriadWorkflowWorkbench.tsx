@@ -18,6 +18,7 @@ import { TriadFlowCanvas } from './TriadFlowCanvas'
 import { TriadNodeInspectorDrawer } from './TriadNodeInspectorDrawer'
 import { TriadTopShadeDrawer } from './TriadTopShadeDrawer'
 import { computeDagWaves, evaluateDagAutoRun } from './triad-dag-waves'
+import { withReworkNote } from './triad-flow-presets'
 
 const ALERT = 'rounded-md border border-triad-border p-2.5 text-2xs break-words text-triad-text-2'
 const ERR = cn(ALERT, 'border-triad-ember/60 bg-triad-surface/95 text-triad-danger')
@@ -66,6 +67,8 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
   const [lastAutoRunDispatch, setLastAutoRunDispatch] = useState<string | null>(null)
   const [loopCounts, setLoopCounts] = useState<TriadLoopEdgeCountMap>({})
   const [durationsMs, setDurationsMs] = useState<Record<string, number>>({})
+  const [reworkNodeId, setReworkNodeId] = useState<string | null>(null)
+  const [reworkNote, setReworkNote] = useState('')
   const runningSinceRef = useRef<Record<string, number>>({})
   const waves = useMemo(() => computeDagWaves(template.nodes), [template.nodes])
   const statusById = new Map(dagStates.map((state) => [state.nodeId, state.status]))
@@ -88,9 +91,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
     const finished: Record<string, number> = {}
     for (const state of dagStates) {
       if (state.status === 'running') {
-        if (started[state.nodeId] == null) {
-          started[state.nodeId] = Date.now()
-        }
+        started[state.nodeId] = started[state.nodeId] ?? Date.now()
         continue
       }
       const start = started[state.nodeId]
@@ -174,18 +175,16 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
     setRunId(null)
     setLoopCounts({})
     setDurationsMs({})
+    setReworkNodeId(null)
+    setReworkNote('')
     runningSinceRef.current = {}
     resetDagStates()
     setFeedback(null)
   }
   const toggleAutoRun = (): void => {
-    if (autoRun) {
-      setAutoRun(false)
-      return
-    }
     setLastAutoRunDispatch(null)
     setFeedback(null)
-    setAutoRun(true)
+    setAutoRun(!autoRun)
   }
 
   const advanceAutoRun = useEffectEvent(() => {
@@ -204,11 +203,10 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
     }
     if (decision.action === 'advance') {
       const signature = autoRunSignature(dagStates)
-      if (lastAutoRunDispatch === signature) {
-        return
+      if (lastAutoRunDispatch !== signature) {
+        setLastAutoRunDispatch(signature)
+        void handleRunStep([])
       }
-      setLastAutoRunDispatch(signature)
-      void handleRunStep([])
       return
     }
     setAutoRun(false)
@@ -222,15 +220,13 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
   })
   useEffect(() => void advanceAutoRun(), [autoRun, busy, dagStates])
 
-  const handleRework = async (nodeId: string): Promise<void> => {
+  const handleRework = async (nodeId: string, note = ''): Promise<void> => {
     const edges = template.loopEdges ?? []
     const edge =
-      edges.find((item) => item.fromNodeId === nodeId) ??
-      edges.find((item) => item.toNodeId === nodeId)
+      edges.find((e) => e.fromNodeId === nodeId) ?? edges.find((e) => e.toNodeId === nodeId)
     if (edge === undefined) {
-      setFeedback(
-        `no_loop_edge: ${t('triad.workbench.reworkNoEdge', 'No loop edge is attached to this node.')}`
-      )
+      const message = t('triad.workbench.reworkNoEdge', 'No loop edge is attached to this node.')
+      fail({ code: 'no_loop_edge', message })
       return
     }
     const checked = validateTriadDagTemplate(template)
@@ -248,6 +244,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
       fail(reworked)
       return
     }
+    const runTemplate = withReworkNote(checked.value.template, edge.toNodeId, note)
     const nextRunId = `dag-${checked.value.template.id}-${Date.now().toString(36)}`
     setAutoRun(false)
     setLastAutoRunDispatch(null)
@@ -256,7 +253,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
     setBusy(true)
     setFeedback(null)
     const result = await runDagStep({
-      template: checked.value.template,
+      template: runTemplate,
       runId: nextRunId,
       states: reworked.value.states,
       approvedGateIds: []
@@ -270,6 +267,24 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
     setFeedback(t('triad.workbench.reworkRequested', 'Rework requested.'))
   }
 
+  const requestRework = (nodeId: string): void => {
+    const edges = template.loopEdges ?? []
+    if (!edges.some((e) => e.fromNodeId === nodeId || e.toNodeId === nodeId)) {
+      setFeedback(t('triad.workbench.reworkNoEdge', 'No loop edge is attached to this node.'))
+      return
+    }
+    setSelectedNodeId(null)
+    setReworkNote('')
+    setReworkNodeId(nodeId)
+  }
+
+  const confirmRework = (): void => {
+    if (reworkNodeId !== null) {
+      void handleRework(reworkNodeId, reworkNote)
+    }
+    setReworkNodeId(null)
+  }
+
   const canReset = !busy && dagStates.length > 0
 
   return (
@@ -277,7 +292,10 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
       <TriadTopShadeDrawer
         template={template}
         selectedNodeId={selectedNodeId}
+        busy={busy}
         onSelectNode={setSelectedNodeId}
+        onApproveGate={(nodeId) => void handleRunStep([nodeId])}
+        onRequestRework={requestRework}
         defaultExpanded={false}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 rounded-lg border border-triad-border bg-triad-surface p-3">
@@ -314,6 +332,23 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
             {t('triad.workbench.addNode', 'Add node')}
           </Button>
         </div>
+        {reworkNodeId === null ? null : (
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-triad-border bg-triad-panel-field px-2.5 py-1.5">
+            <Input
+              className="min-w-48 flex-1"
+              value={reworkNote}
+              aria-label={t('triad.workbench.reworkNoteLabel', 'Rework note')}
+              placeholder={t('triad.workbench.reworkNotePlaceholder', 'Add an optional note')}
+              onChange={(event) => setReworkNote(event.target.value)}
+            />
+            <Button size="xs" disabled={busy} onClick={confirmRework}>
+              {t('triad.workbench.reworkConfirm', 'Confirm rework')}
+            </Button>
+            <Button size="xs" variant="outline" onClick={() => setReworkNodeId(null)}>
+              {t('triad.workbench.reworkCancel', 'Cancel')}
+            </Button>
+          </div>
+        )}
         <div className="space-y-1 rounded-md border border-triad-border bg-triad-panel-field px-2.5 py-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-2xs">
             <span className="font-medium text-triad-text-1">{waveText}</span>
@@ -346,11 +381,11 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
             {error}
           </p>
         ) : null}
-        {dagWarnings.length > 0 ? (
+        {dagWarnings.length > 0 && (
           <p role="alert" className={WARN}>
             {dagWarnings.join(' · ')}
           </p>
-        ) : null}
+        )}
         <TriadFlowCanvas
           template={template}
           selectedNodeId={selectedNodeId}
@@ -359,6 +394,8 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
           durationsMs={durationsMs}
           onChangeTemplate={changeTemplate}
           onSelectNode={setSelectedNodeId}
+          onApproveGate={(nodeId) => void handleRunStep([nodeId])}
+          onRequestRework={requestRework}
         />
         <TriadNodeInspectorDrawer
           template={template}
@@ -366,7 +403,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
           busy={busy}
           onClose={() => setSelectedNodeId(null)}
           onChangeTemplate={changeTemplate}
-          onRework={(nodeId) => void handleRework(nodeId)}
+          onRework={requestRework}
         />
       </div>
     </section>

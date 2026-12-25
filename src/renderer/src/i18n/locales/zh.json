@@ -36174,6 +36174,10 @@
       "addNode": "添加节点",
       "reworkNoEdge": "此节点未关联循环边。",
       "reworkRequested": "已请求返工。",
+      "reworkNoteLabel": "返工意见",
+      "reworkNotePlaceholder": "添加可选意见",
+      "reworkConfirm": "确认返工",
+      "reworkCancel": "取消",
       "doneCount": "已完成 {{count}}",
       "failedCount": "失败 {{count}}",
       "runningCount": "运行中 {{count}}",
@@ -36258,7 +36262,23 @@
       "autoLayout": "自动排版",
       "closeLoopEditor": "关闭循环编辑",
       "worktreeIsolated": "隔离",
-      "worktreeShared": "共享"
+      "worktreeShared": "共享",
+      "approveGate": "批准门禁",
+      "requestRework": "请求返工"
+    },
+    "presets": {
+      "plannerLabel": "规划者",
+      "plannerRole": "协调者",
+      "plannerPrompt": "将目标拆解为清晰步骤，分配负责人，并在执行前列出验收检查项。",
+      "executorLabel": "执行者",
+      "executorRole": "执行者",
+      "executorPrompt": "在你的工作区中实现分配的步骤，然后汇报改动文件及验证方式。",
+      "redteamLabel": "红队",
+      "redteamRole": "顾问",
+      "redteamPrompt": "质疑计划与实现：列出最薄弱的假设、具体风险和缺失的测试。",
+      "auditorLabel": "审计员",
+      "auditorRole": "顾问",
+      "auditorPrompt": "对照验收检查项审计最终结果，并总结残余风险。"
     },
     "pipeline": {
       "approve": "批准门禁",

@@ -134,6 +134,7 @@ export default function TriadStudioShell(): React.JSX.Element {
     defaultAppliedRef.current = true
     setTemplate(next)
     setView('flow')
+    setRunsSheetOpen(false)
     resetDagStates()
   }
   const handleNewTemplate = (): void => {
@@ -146,6 +147,7 @@ export default function TriadStudioShell(): React.JSX.Element {
       nodes: []
     })
     setView('flow')
+    setRunsSheetOpen(false)
     resetDagStates()
   }
   const handleDeleteTemplate = async (templateId: string): Promise<void> => {
@@ -197,7 +199,7 @@ export default function TriadStudioShell(): React.JSX.Element {
         detectedAgents={agents}
         roles={roles ?? undefined}
         onSelectTemplate={handleSelectTemplate}
-        onCollapseSidebar={() => setSidebarOpen(false)}
+        onCollapseSidebar={isWide ? () => setSidebarOpen(false) : () => setRunsSheetOpen(false)}
         onNewTemplate={handleNewTemplate}
         onDuplicateTemplate={handleDuplicateTemplate}
         onEditPlaybook={(target) => setDialog({ kind: 'edit', template: target })}
