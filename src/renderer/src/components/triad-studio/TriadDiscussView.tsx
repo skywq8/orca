@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import * as DialogUI from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -9,14 +8,12 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useTriadPhase2Store } from '@/store/triad-studio/triad-phase2-store'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
-import {
-  appendMentionToDraft,
-  type TriadDiscussionThread,
-  type TriadThreadMessage
-} from '../../../../shared/triad-studio/triad-mention-contract'
+import { appendMentionToDraft } from '../../../../shared/triad-studio/triad-mention-contract'
 import type { TriadSendThreadMentionPayload } from '../../../../shared/triad-studio/triad-phase2-channels'
-import type { TriadProjectOption } from './triad-studio-selectors'
+import { buildTriadThreadId } from './triad-discuss-message-format'
 import { TriadDiscussMentionBar } from './TriadDiscussMentionBar'
+import { Act, TriadDiscussMessageList } from './TriadDiscussMessageList'
+import type { TriadProjectOption } from './triad-studio-selectors'
 
 const CARD = 'rounded-lg border border-triad-border triad-panel-frost bg-triad-surface/85'
 const ALERT = 'rounded-md border border-triad-border p-2.5 text-2xs break-words text-triad-text-2'
@@ -25,78 +22,22 @@ const WARN = cn(ALERT, 'border-triad-ember/60 bg-triad-surface/95')
 const MUTED = 'text-2xs text-triad-text-3'
 const H3 = 'text-xs font-medium text-triad-text-1'
 const FEEDBACK = 'text-2xs break-words text-triad-text-2'
-const MSG = 'space-y-1.5 rounded-md border border-triad-border bg-triad-panel-field p-2.5'
-const STREAM = cn(MSG, 'max-h-32 overflow-auto font-mono text-2xs whitespace-pre-wrap')
-
-type ActOptions = {
-  on: () => void
-  d?: boolean
-  v?: 'default' | 'outline' | 'ghost' | 'destructive'
-  s?: 'xs' | 'sm'
-}
-type ActProps = { p: ActOptions; children?: React.ReactNode }
-
-function Act({ p, children }: ActProps): React.JSX.Element {
-  const { on, d, v, s } = p
-  return (
-    <Button size={s ?? 'sm'} variant={v ?? 'default'} disabled={d} onClick={on}>
-      {children}
-    </Button>
-  )
-}
-
-type FieldProps = { v: string; l: string; d: boolean; set: (v: string) => void }
-
-function Field({ v, l, d, set }: FieldProps): React.JSX.Element {
-  return (
-    <Input
-      value={v}
-      disabled={d}
-      aria-label={l}
-      placeholder={l}
-      onChange={(event) => set(event.target.value)}
-    />
-  )
-}
-
-type MessageRowProps = { message: TriadThreadMessage; locale: string }
-
-function MessageRow({ message, locale }: MessageRowProps): React.JSX.Element {
-  return (
-    <li className={MSG}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-2xs font-medium text-triad-text-1">{message.author}</span>
-        <span className={MUTED}>{new Date(message.createdAt).toLocaleString(locale)}</span>
-      </div>
-      <p className="text-xs break-words whitespace-pre-wrap text-triad-text-1">{message.content}</p>
-      {message.mentions.length > 0 || message.dispatches.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {message.mentions.map((mention) => (
-            <Badge key={mention} variant="compactOutline">{`@${mention}`}</Badge>
-          ))}
-          {message.dispatches.map((dispatch) => (
-            <Badge key={dispatch.operationId} variant="compactOutline">
-              {`@${dispatch.targetAgent} ${dispatch.status}`}
-            </Badge>
-          ))}
-        </div>
-      ) : null}
-    </li>
-  )
-}
 
 type DeleteDialogProps = {
   open: boolean
   submitting: boolean
   error: string | null
+  confirmed: boolean
   onOpenChange: (open: boolean) => void
   onConfirm: (confirmed: boolean) => void
-} & { confirmed: boolean; onConfirmedChange: (checked: boolean) => void }
+  onConfirmedChange: (checked: boolean) => void
+}
 
 function DeleteThreadDialog(props: DeleteDialogProps): React.JSX.Element {
   const { open, submitting, error, onOpenChange, onConfirm, confirmed, onConfirmedChange } = props
   const t = useTranslate()
   const checkboxId = 'triad-discuss-delete-confirm'
+  const title = t('triad.discuss.deleteTitle', 'Delete discussion thread?')
   const desc = t(
     'triad.discuss.deleteDescription',
     'Deletes this thread and its messages permanently.'
@@ -112,9 +53,7 @@ function DeleteThreadDialog(props: DeleteDialogProps): React.JSX.Element {
         showCloseButton={false}
       >
         <DialogUI.DialogHeader>
-          <DialogUI.DialogTitle>
-            {t('triad.discuss.deleteTitle', 'Delete discussion thread?')}
-          </DialogUI.DialogTitle>
+          <DialogUI.DialogTitle>{title}</DialogUI.DialogTitle>
           <DialogUI.DialogDescription>{desc}</DialogUI.DialogDescription>
         </DialogUI.DialogHeader>
         <label htmlFor={checkboxId} className="flex items-start gap-2 text-xs text-triad-text-2">
@@ -126,29 +65,16 @@ function DeleteThreadDialog(props: DeleteDialogProps): React.JSX.Element {
           />
           <span>{confirm}</span>
         </label>
-        {error ? (
-          <p role="alert" className="text-2xs break-words text-triad-danger">
-            {error}
-          </p>
-        ) : null}
+        {error ? <p className={ERR}>{error}</p> : null}
         <DialogUI.DialogFooter>
-          <Button
-            type="button"
-            variant="ghost"
-            data-dialog-cancel=""
-            disabled={submitting}
-            onClick={() => onOpenChange(false)}
-          >
+          <Act p={{ v: 'ghost', cancel: true, d: submitting, on: () => onOpenChange(false) }}>
             {t('triad.discuss.cancel', 'Cancel')}
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={!confirmed || submitting}
-            onClick={() => onConfirm(confirmed)}
+          </Act>
+          <Act
+            p={{ v: 'destructive', d: !confirmed || submitting, on: () => onConfirm(confirmed) }}
           >
             {t('triad.discuss.deleteConfirm', 'Delete thread')}
-          </Button>
+          </Act>
         </DialogUI.DialogFooter>
       </DialogUI.DialogContent>
     </DialogUI.Dialog>
@@ -158,11 +84,13 @@ function DeleteThreadDialog(props: DeleteDialogProps): React.JSX.Element {
 type Props = {
   selectedProject: TriadProjectOption | null
   detectedAgents: readonly string[]
+  onPromoteToFlow?: (goal: string) => void
 }
 
-export function TriadDiscussView({ selectedProject, detectedAgents }: Props): React.JSX.Element {
+export function TriadDiscussView(props: Props): React.JSX.Element {
+  const { selectedProject, detectedAgents, onPromoteToFlow } = props
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
+  const locale = useIntlLocale()
   const threads = useTriadPhase2Store((s) => s.threads)
   const archiveHint = useTriadPhase2Store((s) => s.archiveHint)
   const threadsOk = useTriadPhase2Store((s) => s.threadsOk)
@@ -176,7 +104,6 @@ export function TriadDiscussView({ selectedProject, detectedAgents }: Props): Re
   const sendMention = useTriadPhase2Store((s) => s.sendMention)
   const deleteThread = useTriadPhase2Store((s) => s.deleteThread)
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null)
-  const [newId, setNewId] = useState('')
   const [newTitle, setNewTitle] = useState('')
   const [content, setContent] = useState('')
   const [busy, setBusy] = useState(false)
@@ -194,21 +121,18 @@ export function TriadDiscussView({ selectedProject, detectedAgents }: Props): Re
   const insertMention = (agent: string): void => setContent((c) => appendMentionToDraft(c, agent))
 
   const projectId = selectedProject?.id ?? null
+  const projectThreads = threads.filter((item) => item.projectId === projectId)
+  const thread =
+    projectThreads.find((item) => item.id === selectedThreadId) ?? projectThreads[0] ?? null
+  const threadId = thread?.id ?? null
   useEffect(() => {
     if (projectId !== null) {
       void loadThreads(projectId)
     }
-  }, [projectId, loadThreads])
-
-  const projectThreads = threads.filter((item) => item.projectId === projectId)
-  const thread: TriadDiscussionThread | null =
-    projectThreads.find((item) => item.id === selectedThreadId) ?? projectThreads[0] ?? null
-  const threadId = thread?.id ?? null
-  useEffect(() => {
     if (threadId !== null) {
       void readMessages(threadId)
     }
-  }, [threadId, readMessages])
+  }, [projectId, loadThreads, threadId, readMessages])
 
   const selectThread = (id: string): void => {
     setSelectedThreadId(id)
@@ -221,31 +145,30 @@ export function TriadDiscussView({ selectedProject, detectedAgents }: Props): Re
     if (selectedProject === null || busy) {
       return
     }
-    const id = newId.trim()
     const title = newTitle.trim()
-    if (id.length === 0 || title.length === 0) {
-      setFeedback(t('triad.discuss.createInvalid', 'Enter both a thread id and a title.'))
+    if (title.length === 0) {
+      setFeedback(t('triad.discuss.createInvalid', 'Enter a title to create a thread.'))
       return
     }
     setBusy(true)
     setFeedback(null)
-    const result = await createThread({ id, projectId: selectedProject.id, title })
+    const result = await createThread({
+      id: buildTriadThreadId(title),
+      projectId: selectedProject.id,
+      title
+    })
     setBusy(false)
     if (!result.ok) {
       setFeedback(`${result.code}: ${result.message}`)
       return
     }
-    setNewId('')
     setNewTitle('')
     setSelectedThreadId(result.value.id)
   }
 
   const handleSend = async (): Promise<void> => {
-    if (thread === null || busy) {
-      return
-    }
     const text = content.trim()
-    if (text.length === 0) {
+    if (thread === null || busy || text.length === 0) {
       return
     }
     setBusy(true)
@@ -263,9 +186,7 @@ export function TriadDiscussView({ selectedProject, detectedAgents }: Props): Re
     if (payload.persistenceError) {
       setPersistError(payload.persistenceError)
     }
-    if (payload.message !== null) {
-      setContent('')
-    }
+    setContent(payload.message === null ? content : '')
   }
 
   const handleDeleteConfirm = async (confirmed: boolean): Promise<void> => {
@@ -288,23 +209,10 @@ export function TriadDiscussView({ selectedProject, detectedAgents }: Props): Re
     setSelectedThreadId(null)
   }
 
-  const idLabel = t('triad.discuss.threadId', 'Thread id')
-  const titleLabel = t('triad.discuss.threadTitle', 'Thread title')
-  const createLabel = t('triad.discuss.create', 'Create thread')
-  const deleteLabel = t('triad.discuss.delete', 'Delete thread')
-  const sendLabel = t('triad.discuss.send', 'Send')
-  const messageLabel = t('triad.discuss.message', 'Message with @agent mentions')
-  const emptyMessagesLabel = t('triad.discuss.emptyMessages', 'No messages in this thread yet.')
-  const noProjectLabel = t('triad.discuss.noProject', 'Select a project to open threads.')
   const warningText =
     threadsWarning ?? t('triad.discuss.threadsWarning', 'Some thread data could not be loaded.')
+  const canCreate = !busy && newTitle.trim().length > 0
   const canSend = content.trim().length > 0 && !busy
-  const persistText =
-    persistError === null
-      ? null
-      : t('triad.discuss.persistenceError', 'Message not saved: {{message}}', {
-          message: persistError
-        })
   const archiveText =
     archiveHint?.shouldSuggestArchive === true
       ? t(
@@ -313,15 +221,29 @@ export function TriadDiscussView({ selectedProject, detectedAgents }: Props): Re
           { count: archiveHint.count, limit: archiveHint.softLimit }
         )
       : null
-  const visibleMessages = threadId === null ? [] : messages.filter((m) => m.threadId === threadId)
+  const createLabel = t('triad.discuss.create', 'Create thread')
+  const deleteLabel = t('triad.discuss.delete', 'Delete thread')
+  const sendLabel = t('triad.discuss.send', 'Send')
+  const messageLabel = t('triad.discuss.message', 'Message with @agent mentions')
+  const sendHintLabel = t('triad.discuss.sendHint', 'Ctrl/Cmd+Enter to send')
+  const noThreadsLabel = t('triad.discuss.noThreads', 'No discussion threads yet.')
+  const persistText =
+    persistError === null
+      ? null
+      : t('triad.discuss.persistenceError', 'Message not saved: {{message}}', {
+          message: persistError
+        })
+  const shown = threadId === null ? [] : messages.filter((m) => m.threadId === threadId)
   const liveDelta = threadId === null ? undefined : threadDeltas[threadId]
   const mentionProps = { detectedAgents, draft: content, disabled: busy, onInsert: insertMention }
+  const listProps = { messages: shown, liveDelta, locale, onPromoteToFlow }
+  const openDelete = (): void => setDeleteDialogOpen(true)
 
   return (
     <section className="space-y-3" data-triad-discuss-view="">
       {selectedProject === null ? (
         <p className={cn(CARD, 'border-dashed p-5 text-center text-xs text-triad-text-2')}>
-          {noProjectLabel}
+          {t('triad.discuss.noProject', 'Select a project to open threads.')}
         </p>
       ) : (
         <>
@@ -329,52 +251,58 @@ export function TriadDiscussView({ selectedProject, detectedAgents }: Props): Re
           {threadsOk ? null : <p className={WARN}>{warningText}</p>}
           {archiveText ? <p className={WARN}>{archiveText}</p> : null}
           <div className={cn(CARD, 'space-y-2 p-2.5')}>
-            <h3 className={H3}>{t('triad.discuss.threadsHeading', 'Threads')}</h3>
-            {projectThreads.length > 0 ? (
-              <ul className="space-y-1.5">
-                {projectThreads.map((item) => (
-                  <li key={item.id}>
-                    <Act p={{ s: 'xs', d: busy, on: () => selectThread(item.id) }}>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className={H3}>{t('triad.discuss.threadsHeading', 'Threads')}</h3>
+              <div className="min-w-36 flex-1 sm:max-w-60">
+                <Input
+                  value={newTitle}
+                  disabled={busy}
+                  aria-label={t('triad.discuss.threadTitle', 'Thread title')}
+                  placeholder={t('triad.discuss.createTitlePlaceholder', 'New thread title')}
+                  onChange={(event) => setNewTitle(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      void handleCreate()
+                    }
+                  }}
+                />
+              </div>
+              <Act p={{ s: 'xs', d: !canCreate, on: () => void handleCreate() }}>{createLabel}</Act>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {projectThreads.length > 0 ? (
+                projectThreads.map((item) => {
+                  const active = item.id === threadId
+                  return (
+                    <Act
+                      key={item.id}
+                      p={{
+                        s: 'xs',
+                        v: active ? 'secondary' : 'ghost',
+                        cur: active,
+                        d: busy,
+                        on: () => selectThread(item.id)
+                      }}
+                    >
                       {item.title}
                     </Act>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={MUTED}>{t('triad.discuss.noThreads', 'No discussion threads yet.')}</p>
-            )}
-          </div>
-          <div className={cn(CARD, 'space-y-2 p-2.5')}>
-            <h3 className={H3}>{t('triad.discuss.createHeading', 'New thread')}</h3>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Field v={newId} l={idLabel} d={busy} set={setNewId} />
-              <Field v={newTitle} l={titleLabel} d={busy} set={setNewTitle} />
+                  )
+                })
+              ) : (
+                <p className={MUTED}>{noThreadsLabel}</p>
+              )}
             </div>
-            <Act p={{ s: 'xs', d: busy, on: () => void handleCreate() }}>{createLabel}</Act>
           </div>
           {thread === null ? null : (
             <div className={cn(CARD, 'space-y-3 p-3')}>
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
+                <div className="min-w-0">
                   <h3 className={H3}>{thread.title}</h3>
-                  <p className={MUTED}>{thread.id}</p>
                 </div>
-                <Act
-                  p={{ s: 'xs', v: 'destructive', d: busy, on: () => setDeleteDialogOpen(true) }}
-                >
-                  {deleteLabel}
-                </Act>
+                <Act p={{ s: 'xs', v: 'destructive', d: busy, on: openDelete }}>{deleteLabel}</Act>
               </div>
-              {visibleMessages.length === 0 ? (
-                <p className={MUTED}>{emptyMessagesLabel}</p>
-              ) : (
-                <ul className="space-y-1.5">
-                  {visibleMessages.map((message) => (
-                    <MessageRow key={message.id} message={message} locale={intlLocale} />
-                  ))}
-                </ul>
-              )}
-              {liveDelta ? <pre className={STREAM}>{liveDelta}</pre> : null}
+              <TriadDiscussMessageList {...listProps} />
               <div className="space-y-2">
                 <TriadDiscussMentionBar {...mentionProps} />
                 <Textarea
@@ -384,8 +312,17 @@ export function TriadDiscussView({ selectedProject, detectedAgents }: Props): Re
                   aria-label={messageLabel}
                   placeholder={messageLabel}
                   onChange={(event) => setContent(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                      event.preventDefault()
+                      void handleSend()
+                    }
+                  }}
                 />
-                <Act p={{ s: 'xs', d: !canSend, on: () => void handleSend() }}>{sendLabel}</Act>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Act p={{ s: 'xs', d: !canSend, on: () => void handleSend() }}>{sendLabel}</Act>
+                  <span className={MUTED}>{sendHintLabel}</span>
+                </div>
               </div>
               {persistText ? <p className={ERR}>{persistText}</p> : null}
               {lastDispatch && lastDispatch.message === null ? (

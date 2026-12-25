@@ -13,6 +13,7 @@ import { useMediaQuery } from '@/hooks/use-media-query'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTriadPhase2Store } from '@/store/triad-studio/triad-phase2-store'
+import { useTriadDagRunStore } from '@/store/triad-studio/triad-dag-run-store'
 import { useTriadPlaybookMetaStore } from '@/store/triad-studio/triad-playbook-meta-store'
 import { useTriadStudioStore } from '@/store/triad-studio/triad-studio-store'
 import {
@@ -95,10 +96,7 @@ export default function TriadStudioShell(): React.JSX.Element {
     return unsubscribe
   }, [ensureSubscribed, refreshSnapshot])
 
-  useEffect(() => {
-    const unsubscribeLive = subscribeLiveEvents()
-    return unsubscribeLive
-  }, [subscribeLiveEvents])
+  useEffect(() => subscribeLiveEvents(), [subscribeLiveEvents])
 
   useEffect(() => {
     if (defaultAppliedRef.current) {
@@ -131,6 +129,11 @@ export default function TriadStudioShell(): React.JSX.Element {
     isWide ? setConfigOpen((open) => !open) : setConfigSheetOpen(true)
   const toggleSidebar = (): void =>
     isWide ? setSidebarOpen((open) => !open) : setRunsSheetOpen(true)
+  const onPromoteToFlow = (goal: string): void => {
+    useTriadDagRunStore.getState().setPendingFlowGoal(goal)
+    setView('flow')
+  }
+  const discussProps = { selectedProject: project, detectedAgents: agents, onPromoteToFlow }
   const handleSelectTemplate = (next: TriadDagTemplate): void => {
     defaultAppliedRef.current = true
     setTemplate(next)
@@ -330,7 +333,7 @@ export default function TriadStudioShell(): React.JSX.Element {
                     </TabsContent>
                     <TabsContent value="discuss" className="flex min-h-0 flex-col">
                       <ScrollArea className="min-h-0 flex-1">
-                        <TriadDiscussView selectedProject={project} detectedAgents={agents} />
+                        <TriadDiscussView {...discussProps} />
                       </ScrollArea>
                     </TabsContent>
                     <TabsContent value="runs" className="flex min-h-0 flex-col">

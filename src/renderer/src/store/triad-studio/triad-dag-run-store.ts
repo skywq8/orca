@@ -16,6 +16,9 @@ type TriadDagRunState = {
   diffByWorktreeId: Record<string, TriadWorktreeDiffSummary>
   loading: boolean
   error: string | null
+  pendingFlowGoal: string | null
+  setPendingFlowGoal: (goal: string | null) => void
+  consumePendingFlowGoal: () => string | null
   loadRuns: (projectId?: string) => Promise<void>
   saveRun: (run: TriadDagRunRecord) => Promise<DagRunGuardResult<TriadDagRunRecord>>
   deleteRun: (runId: string) => Promise<DagRunGuardResult<TriadDagRunRecord[]>>
@@ -47,12 +50,21 @@ function fallbackListResult(): TriadDagRunListResult {
   return { ok: false, runs: [], warnings: [triadDesktopOnlyMessage()] }
 }
 
-export const useTriadDagRunStore = create<TriadDagRunState>((set) => ({
+export const useTriadDagRunStore = create<TriadDagRunState>((set, get) => ({
   runs: [],
   warnings: [],
   diffByWorktreeId: {},
   loading: false,
   error: null,
+  pendingFlowGoal: null,
+
+  setPendingFlowGoal: (goal) => set({ pendingFlowGoal: goal }),
+
+  consumePendingFlowGoal: () => {
+    const goal = get().pendingFlowGoal
+    set({ pendingFlowGoal: null })
+    return goal
+  },
 
   loadRuns: async (projectId) => {
     const api = getApi()

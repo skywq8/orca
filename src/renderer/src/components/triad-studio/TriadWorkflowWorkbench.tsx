@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/input'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useTriadPhase2Store } from '@/store/triad-studio/triad-phase2-store'
+import { useTriadDagRunStore } from '@/store/triad-studio/triad-dag-run-store'
 import {
   TRIAD_DAG_MAX_NODES,
   validateTriadDagTemplate,
@@ -69,6 +70,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
   const [autoRun, setAutoRun] = useState(false)
+  const pendingFlowGoal = useTriadDagRunStore((state) => state.pendingFlowGoal)
   const [loopPolicy, setLoopPolicy] = useState<'off' | 'on-failure' | 'failure-and-reject'>(
     TRIAD_DEFAULT_AUTO_LOOP_POLICY
   )
@@ -101,11 +103,9 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
   const cliWarn = t('triad.health.missingCount', '{{count}} missing CLI', { count: missingCli })
   const noEdge = t('triad.workbench.reworkNoEdge', 'No loop edge is attached to this node.')
   const warnText = dagWarnings.join(' · ')
-  const fail = (r: { code?: string; message?: string }): void =>
-    setFeedback(`${r.code ?? 'error'}: ${r.message ?? ''}`)
   const failStop = (r: { code?: string; message?: string }): void => {
     setAutoRun(false)
-    fail(r)
+    setFeedback(`${r.code ?? 'error'}: ${r.message ?? ''}`)
   }
   const changeTemplate = (next: TriadDagTemplate): void => {
     setAutoRun(false)
@@ -121,9 +121,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
     }
     const checked = validateTriadDagTemplate(template)
     if (!checked.ok) {
-      setAutoRun(false)
-      fail(checked)
-      return
+      return failStop(checked)
     }
     const goal = runGoal.trim()
     const nextTemplate = goal ? withRunGoal(checked.value.template, goal) : checked.value.template
@@ -134,8 +132,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
     setRunId(nextRunId)
     setBusy(false)
     if (!result.ok) {
-      setAutoRun(false)
-      fail(result)
+      failStop(result)
     } else if (result.stalled) {
       setFeedback(t('triad.dag.stalled', 'Some pending nodes are blocked.'))
     } else if (result.paused) {
@@ -146,7 +143,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
   const handleSave = async (): Promise<void> => {
     const checked = validateTriadDagTemplate(template)
     if (!checked.ok) {
-      fail(checked)
+      setFeedback(`${checked.code ?? 'error'}: ${checked.message ?? ''}`)
       return
     }
     setAutoRun(false)
@@ -155,7 +152,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
     const result = await saveTemplate(checked.value.template)
     setBusy(false)
     if (!result.ok) {
-      fail(result)
+      setFeedback(`${result.code ?? 'error'}: ${result.message ?? ''}`)
       return
     }
     onChangeTemplate(result.value)
@@ -230,9 +227,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
     }
     const checked = validateTriadDagTemplate(template)
     if (!checked.ok) {
-      setAutoRun(false)
-      fail(checked)
-      return
+      return failStop(checked)
     }
     const decision = evaluateDagAutoRun(checked.value.template.nodes, dagStates)
     if (decision.action === 'wait') {
@@ -267,6 +262,13 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
     }
   })
   useEffect(() => void advanceAutoRun(), [autoRun, busy, dagStates])
+  useEffect(() => {
+    if (pendingFlowGoal?.trim()) {
+      setRunGoal(pendingFlowGoal)
+      useTriadDagRunStore.getState().consumePendingFlowGoal()
+      setFeedback(t('triad.discuss.promotedToFlow', 'Goal imported from Discuss.'))
+    }
+  }, [pendingFlowGoal, t])
 
   const requestRework = (id: string): void => {
     if (!(template.loopEdges ?? []).some((e) => e.fromNodeId === id || e.toNodeId === id)) {
