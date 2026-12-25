@@ -35,9 +35,8 @@ export type TriadLiveSliceState = {
 
 export type TriadFailure = { ok: false; code: string; message: string }
 
-export function triadErrorMessage(caught: unknown): string {
-  return caught instanceof Error ? caught.message : String(caught)
-}
+import { errorMessage as triadErrorMessage } from '../../../../shared/errors/error-message'
+export { triadErrorMessage }
 
 export function triadFailure(caught: unknown): TriadFailure {
   return { ok: false, code: 'triad_phase2_client_error', message: triadErrorMessage(caught) }

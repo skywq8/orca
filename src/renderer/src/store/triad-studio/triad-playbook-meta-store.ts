@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type {
   TriadDeletePlaybookMetaInput,
   TriadPlaybookMetaListResult,
@@ -28,7 +29,7 @@ function clientError(caught: unknown): MetaFailure {
   return {
     ok: false,
     code: 'playbook_meta_client_error',
-    message: caught instanceof Error ? caught.message : String(caught)
+    message: errorMessage(caught)
   }
 }
 
@@ -63,7 +64,7 @@ export const useTriadPlaybookMetaStore = create<TriadPlaybookMetaState>((set) =>
         error: result.ok ? null : (result.warnings[0] ?? 'playbook_meta_load_failed')
       })
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : String(caught)
+      const message = errorMessage(caught)
       set({ loading: false, error: message })
     }
   },

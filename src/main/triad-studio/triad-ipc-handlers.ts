@@ -1,4 +1,5 @@
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   TRIAD_EVENT_CHANNEL,
   TRIAD_IPC_CHANNELS,
@@ -96,7 +97,7 @@ function toGuardFailure(error: unknown): TriadGuardResult<never> {
   return {
     ok: false,
     code: 'triad_ipc_error',
-    message: error instanceof Error ? error.message : String(error)
+    message: errorMessage(error)
   }
 }
 

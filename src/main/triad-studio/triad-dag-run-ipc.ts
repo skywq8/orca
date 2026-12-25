@@ -1,4 +1,5 @@
 import type { IpcHandleListener, IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { GitStatusResult } from '../../shared/git/status/git-status-types'
 import {
   summarizeGitStatusForTriadNode,
@@ -23,9 +24,6 @@ export type TriadDagRunIpcOptions = {
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v)
-
-const errorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error)
 
 const unavailable = (worktreeId: string, error: string): TriadWorktreeDiffSummary => ({
   worktreeId,

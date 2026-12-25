@@ -1,4 +1,5 @@
 import { FolderOpen, ShieldAlert, Trophy } from 'lucide-react'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -135,7 +136,7 @@ export function TriadArenaStage({ run }: TriadArenaStageProps): React.JSX.Elemen
       }
       setBusy(false)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught))
+      setError(errorMessage(caught))
       setBusy(false)
     }
   }
@@ -148,7 +149,7 @@ export function TriadArenaStage({ run }: TriadArenaStageProps): React.JSX.Elemen
         setError(describeFailure(result.code, result.message))
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught))
+      setError(errorMessage(caught))
     }
   }
 
@@ -165,7 +166,7 @@ export function TriadArenaStage({ run }: TriadArenaStageProps): React.JSX.Elemen
       }
       setBusy(false)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught))
+      setError(errorMessage(caught))
       setBusy(false)
     }
   }
@@ -190,7 +191,7 @@ export function TriadArenaStage({ run }: TriadArenaStageProps): React.JSX.Elemen
       setCleanupOpen(false)
       setCleanupBusy(false)
     } catch (caught) {
-      setCleanupError(caught instanceof Error ? caught.message : String(caught))
+      setCleanupError(errorMessage(caught))
       setCleanupOpen(false)
       setCleanupBusy(false)
     }

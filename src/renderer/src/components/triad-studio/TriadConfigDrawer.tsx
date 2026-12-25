@@ -1,4 +1,5 @@
 import { RefreshCw, Save, Sparkles, Undo2 } from 'lucide-react'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -162,7 +163,7 @@ export function TriadConfigDrawer({ detectedAgents }: TriadConfigDrawerProps): R
       void refreshSnapshot()
       setSaving(false)
     } catch (error) {
-      setFeedback({ text: error instanceof Error ? error.message : String(error), kind: 'error' })
+      setFeedback({ text: errorMessage(error), kind: 'error' })
       setSaving(false)
     }
   }

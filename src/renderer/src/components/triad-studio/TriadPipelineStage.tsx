@@ -1,4 +1,5 @@
 import { CircleSlash, ShieldCheck } from 'lucide-react'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -135,7 +136,7 @@ export function TriadPipelineStage({
       }
       setBusy(false)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught))
+      setError(errorMessage(caught))
       setBusy(false)
     }
   }
@@ -153,7 +154,7 @@ export function TriadPipelineStage({
       }
       setBusy(false)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught))
+      setError(errorMessage(caught))
       setBusy(false)
     }
   }

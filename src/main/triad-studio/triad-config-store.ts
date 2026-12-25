@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { hasErrorCode as isErrorWithCode } from '../../shared/errors/errno-code'
+import { errorMessage } from '../../shared/errors/error-message'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import {
@@ -12,10 +14,6 @@ import type { TriadPersistedConfig } from '../../shared/triad-studio/triad-types
 export type TriadConfigStore = {
   load: () => Promise<TriadParsedConfigResult>
   save: (config: TriadPersistedConfig) => Promise<TriadPersistedConfig>
-}
-
-function isErrorWithCode(error: unknown, code: string): boolean {
-  return error !== null && typeof error === 'object' && 'code' in error && error.code === code
 }
 
 async function unlinkIfPresent(path: string): Promise<void> {
@@ -43,7 +41,7 @@ export function createTriadConfigStore(filePath: string): TriadConfigStore {
           warnings: []
         }
       }
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       return {
         ok: false,
         config: createDefaultTriadConfig(),

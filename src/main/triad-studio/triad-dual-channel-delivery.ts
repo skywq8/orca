@@ -306,7 +306,7 @@ export async function sendTriadFollowUpTurn(
       kind: 'host-error',
       elapsedMs: Date.now() - startedAt,
       budgetMs,
-      reason: error instanceof Error ? error.message : String(error)
+      reason: errorMessage(error)
     }
   }
   const resolution = safeResolveStructuredTurnDelivery(input)

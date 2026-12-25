@@ -1,4 +1,5 @@
 import { Plus, Send, Trash2 } from 'lucide-react'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -202,7 +203,7 @@ export function TriadRunSidebar(props: TriadRunSidebarProps): React.JSX.Element 
       onSelectRun(result.value.id)
       setWorking(false)
     } catch (error) {
-      setLaunchError(error instanceof Error ? error.message : String(error))
+      setLaunchError(errorMessage(error))
       setWorking(false)
     }
   }

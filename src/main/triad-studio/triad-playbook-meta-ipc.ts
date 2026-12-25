@@ -1,4 +1,5 @@
 import type { IpcHandleListener, IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
+import { errorMessage } from '../../shared/errors/error-message'
 import { TRIAD_PLAYBOOK_META_IPC_CHANNELS } from '../../shared/triad-studio/triad-playbook-channels'
 import { assertTriadTrustedSender } from '../../shared/triad-studio/triad-ipc-guard'
 import type { TriadPlaybookMetaStore } from './triad-playbook-meta-store'
@@ -12,9 +13,6 @@ export type TriadPlaybookMetaIpcOptions = {
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v)
-
-const errorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error)
 
 export function registerTriadPlaybookMetaIpcHandlers(
   ipc: IpcHandleRegistrar,

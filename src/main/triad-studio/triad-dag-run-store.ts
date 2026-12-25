@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { hasErrorCode as isErrorWithCode } from '../../shared/errors/errno-code'
+import { errorMessage } from '../../shared/errors/error-message'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { TriadDagRunListResult } from '../../shared/triad-studio/triad-dag-run-channels'
@@ -14,14 +16,6 @@ export type TriadDagRunStore = {
   loadRuns: (projectId?: string) => Promise<TriadDagRunListResult>
   saveRun: (raw: unknown) => Promise<DagRunGuardResult<TriadDagRunRecord>>
   deleteRun: (runId: string) => Promise<DagRunGuardResult<TriadDagRunRecord[]>>
-}
-
-function isErrorWithCode(error: unknown, code: string): boolean {
-  return error !== null && typeof error === 'object' && 'code' in error && error.code === code
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 async function unlinkIfPresent(path: string): Promise<void> {

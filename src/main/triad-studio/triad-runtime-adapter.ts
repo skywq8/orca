@@ -31,8 +31,8 @@ export type TriadOrchestrationAdapter = {
   now?: () => number
 }
 
-export const errorMessage = (err: unknown): string =>
-  err instanceof Error ? err.message : String(err)
+import { errorMessage } from '../../shared/errors/error-message'
+export { errorMessage }
 
 export const fail = (code: string, message: string): TriadGuardResult<never> => ({
   ok: false,

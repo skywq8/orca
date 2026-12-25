@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type {
   TriadDagRunListResult,
   TriadWorktreeDiffSummary
@@ -29,10 +30,6 @@ type TriadDagRunState = {
 const getApi = () => window.api?.triadDagRuns
 
 type DagRunFailure = { ok: false; code: string; message: string }
-
-function errorMessage(caught: unknown): string {
-  return caught instanceof Error ? caught.message : String(caught)
-}
 
 function clientError(caught: unknown): DagRunFailure {
   return { ok: false, code: 'dag_run_client_error', message: errorMessage(caught) }

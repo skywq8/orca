@@ -1,3 +1,4 @@
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   selectReadyTriadDagNodes,
   validateTriadDagTemplate,
@@ -142,7 +143,7 @@ async function runDagNode(
       state.status = 'failed'
       state.deliveryStatus = 'unconfirmed'
       state.attemptCount = attemptCount + 1
-      state.reason = error instanceof Error ? error.message : String(error)
+      state.reason = errorMessage(error)
       return
     }
     state.attemptCount = attemptCount + 1

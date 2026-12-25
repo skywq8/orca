@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -93,7 +94,7 @@ function TriadPlaybookDialogBody(props: BodyProps): React.JSX.Element {
       .then(work)
       .then(
         () => onOpenChange(false),
-        (caught: unknown) => setError(caught instanceof Error ? caught.message : String(caught))
+        (caught: unknown) => setError(errorMessage(caught))
       )
   }
 

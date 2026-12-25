@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { reconcileSnapshotWithEvent } from '../../../../shared/triad-studio/triad-event-reconcile'
 import type {
   TriadApproveGateInput,
@@ -65,7 +66,7 @@ export const useTriadStudioStore = create<TriadStudioState>((set, get) => ({
     } catch (error) {
       set({
         loading: false,
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       })
     }
   },

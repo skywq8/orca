@@ -1,4 +1,5 @@
 import type { IpcHandleListener, IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
+import { errorMessage } from '../../shared/errors/error-message'
 import { assertTriadTrustedSender } from '../../shared/triad-studio/triad-ipc-guard'
 import {
   TRIAD_MARK_MANUAL_NODE_COMPLETED_CHANNEL,
@@ -66,7 +67,7 @@ export async function registerDefaultTriadLiveIpcHandlers(ipc: IpcHandleRegistra
       }
       return { ok: true }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       return { ok: false, code: 'triad_ipc_error', message }
     }
   })

@@ -1,4 +1,5 @@
 import type { IpcHandleListener, IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   isTriadWorktreePolicy,
   TRIAD_DAG_SCHEMA_VERSION,
@@ -126,7 +127,7 @@ function toGuardFailure(error: unknown): TriadGuardResult<never> {
   if (error instanceof TriadUnauthorizedSenderError) {
     throw error
   }
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return { ok: false, code: 'triad_ipc_error', message }
 }
 

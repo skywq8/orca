@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { hasErrorCode as isErrorWithCode } from '../../shared/errors/errno-code'
+import { errorMessage } from '../../shared/errors/error-message'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import {
@@ -18,14 +20,6 @@ export type TriadPlaybookMetaStore = {
   loadMeta: () => Promise<TriadPlaybookMetaListResult>
   saveMeta: (templateId: string, meta: unknown) => Promise<MetaGuard>
   deleteMeta: (templateId: string) => Promise<MetaGuard>
-}
-
-function isErrorWithCode(error: unknown, code: string): boolean {
-  return error !== null && typeof error === 'object' && 'code' in error && error.code === code
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 async function unlinkIfPresent(path: string): Promise<void> {
