@@ -1,10 +1,11 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useTriadPhase2Store } from '@/store/triad-studio/triad-phase2-store'
 import {
+  TRIAD_DAG_MAX_NODES,
   validateTriadDagTemplate,
   type TriadDagTemplate
 } from '../../../../shared/triad-studio/triad-dag-contract'
@@ -21,18 +22,33 @@ import { computeDagWaves, evaluateDagAutoRun } from './triad-dag-waves'
 const ALERT = 'rounded-md border border-triad-border p-2.5 text-2xs break-words text-triad-text-2'
 const ERR = cn(ALERT, 'border-triad-ember/60 bg-triad-surface/95 text-triad-danger')
 const WARN = cn(ALERT, 'border-triad-ember/60 bg-triad-surface/95')
-const FEEDBACK = 'text-2xs break-words text-triad-text-2'
-const MUTED = 'text-2xs text-triad-text-3'
+
+function addWorkflowNode(template: TriadDagTemplate, t: Translate): TriadDagTemplate {
+  if (template.nodes.length >= TRIAD_DAG_MAX_NODES) {
+    return template
+  }
+  let index = template.nodes.length + 1
+  while (template.nodes.some((node) => node.id === `node-${index}`)) {
+    index += 1
+  }
+  const label = t('triad.dag.nodeHeading', 'Node {{index}}', { index })
+  return {
+    ...template,
+    nodes: [
+      ...template.nodes,
+      { id: `node-${index}`, label, kind: 'agent', dependsOn: [], worktreePolicy: 'isolated' }
+    ]
+  }
+}
 
 export type TriadWorkflowWorkbenchProps = {
   template: TriadDagTemplate
   onChangeTemplate: (template: TriadDagTemplate) => void
-  onAddNode: () => void
   onSaveAsPlaybook?: () => void
 }
 
 export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): React.JSX.Element {
-  const { template, onChangeTemplate, onAddNode, onSaveAsPlaybook } = props
+  const { template, onChangeTemplate, onSaveAsPlaybook } = props
   const t = useTranslate()
   const dagWarnings = useTriadPhase2Store((state) => state.dagWarnings)
   const dagStates = useTriadPhase2Store((state) => state.dagStates)
@@ -98,7 +114,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
     setLastAutoRunDispatch(null)
     onChangeTemplate(next)
   }
-
+  const addNode = (): void => changeTemplate(addWorkflowNode(template, t))
   const handleRunStep = async (approvedGateIds: string[]): Promise<void> => {
     if (busy) {
       return
@@ -257,14 +273,14 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
   const canReset = !busy && dagStates.length > 0
 
   return (
-    <section className="flex min-w-0 flex-col gap-3" data-triad-workbench="">
+    <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-3" data-triad-workbench="">
       <TriadTopShadeDrawer
         template={template}
         selectedNodeId={selectedNodeId}
         onSelectNode={setSelectedNodeId}
         defaultExpanded={false}
       />
-      <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-triad-border bg-triad-surface p-3">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 rounded-lg border border-triad-border bg-triad-surface p-3">
         <div className="flex flex-wrap items-center gap-2">
           <Input
             className="min-w-48 flex-1"
@@ -294,7 +310,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
           <Button size="sm" variant="ghost" disabled={!canReset} onClick={resetRun}>
             {t('triad.workbench.reset', 'Reset')}
           </Button>
-          <Button size="sm" variant="outline" disabled={busy} onClick={onAddNode}>
+          <Button size="sm" variant="outline" disabled={busy} onClick={addNode}>
             {t('triad.workbench.addNode', 'Add node')}
           </Button>
         </div>
@@ -316,12 +332,12 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
           </div>
         </div>
         {feedback ? (
-          <p role="status" className={FEEDBACK}>
+          <p role="status" className="text-2xs break-words text-triad-text-2">
             {feedback}
           </p>
         ) : null}
         {dagPaused ? (
-          <p className={MUTED}>
+          <p className="text-2xs text-triad-text-3">
             {t('triad.dag.pausedHint', 'The run is paused until a gate is approved.')}
           </p>
         ) : null}

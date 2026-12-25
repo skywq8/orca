@@ -36148,12 +36148,17 @@
     "sidebar": {
       "title": "工作流",
       "subtitle": "工作流模板与操作",
-      "addNode": "新建节点",
       "newFlow": "新建空白流程",
       "newFlowName": "新工作流",
       "builtin": "内置工作流",
       "saved": "已保存的编排组",
       "savedEmpty": "尚未保存任何编排组。",
+      "searchPlaceholder": "搜索工作流",
+      "noMatch": "没有匹配的工作流。",
+      "collapse": "收起侧栏",
+      "expand": "展开侧栏",
+      "collapseBuiltin": "收起内置工作流",
+      "expandBuiltin": "展开内置工作流",
       "agents": "已检测到的 Agent",
       "noAgents": "尚未检测到 Agent。",
       "nodeCount": "{{count}} 个节点",
@@ -36407,7 +36412,8 @@
       "openInOrca": "在 Orca 终端中打开",
       "compact": "紧凑",
       "large": "大尺寸",
-      "resize": "调整实时会话高度"
+      "resize": "调整实时会话高度",
+      "livePreview": "实时输出预览"
     },
     "playbook": {
       "close": "关闭",
@@ -36428,6 +36434,7 @@
       "importPlaceholder": "在此粘贴 JSON",
       "jsonLabel": "编排组 JSON",
       "loopCount": "{{count}} 个循环",
+      "more": "更多操作",
       "name": "名称",
       "nameRequired": "编排组名称为必填项。",
       "save": "保存",

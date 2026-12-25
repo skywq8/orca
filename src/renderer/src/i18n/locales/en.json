@@ -36246,12 +36246,17 @@
     "sidebar": {
       "title": "Workflows",
       "subtitle": "Workflow templates and actions",
-      "addNode": "New node",
       "newFlow": "New blank flow",
       "newFlowName": "New workflow",
       "builtin": "Built-in workflows",
       "saved": "Saved playbooks",
       "savedEmpty": "No saved playbooks yet.",
+      "searchPlaceholder": "Search workflows",
+      "noMatch": "No matching workflows.",
+      "collapse": "Collapse sidebar",
+      "expand": "Expand sidebar",
+      "collapseBuiltin": "Collapse built-in workflows",
+      "expandBuiltin": "Expand built-in workflows",
       "agents": "Detected agents",
       "noAgents": "No agents detected yet.",
       "nodeCount": "{{count}} nodes",
@@ -36505,7 +36510,8 @@
       "openInOrca": "Open in Orca terminal",
       "compact": "Compact",
       "large": "Large",
-      "resize": "Resize live session"
+      "resize": "Resize live session",
+      "livePreview": "Live output preview"
     },
     "playbook": {
       "close": "Close",
@@ -36526,6 +36532,7 @@
       "importPlaceholder": "Paste JSON here",
       "jsonLabel": "Playbook JSON",
       "loopCount": "{{count}} loops",
+      "more": "More actions",
       "name": "Name",
       "nameRequired": "Playbook name is required.",
       "save": "Save",

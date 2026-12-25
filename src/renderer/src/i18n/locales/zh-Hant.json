@@ -36209,12 +36209,17 @@
     "sidebar": {
       "title": "工作流程",
       "subtitle": "工作流程範本與操作",
-      "addNode": "新增節點",
       "newFlow": "新增空白流程",
       "newFlowName": "新增工作流程",
       "builtin": "內建工作流程",
       "saved": "已儲存的編排組",
       "savedEmpty": "尚未儲存任何編排組。",
+      "searchPlaceholder": "搜尋工作流程",
+      "noMatch": "沒有符合的工作流程。",
+      "collapse": "收合側欄",
+      "expand": "展開側欄",
+      "collapseBuiltin": "收合內建工作流程",
+      "expandBuiltin": "展開內建工作流程",
       "agents": "已偵測到的 Agent",
       "noAgents": "尚未偵測到 Agent。",
       "nodeCount": "{{count}} 個節點",
@@ -36468,7 +36473,8 @@
       "openInOrca": "在 Orca 終端機中開啟",
       "compact": "精簡",
       "large": "大尺寸",
-      "resize": "調整即時會話高度"
+      "resize": "調整即時會話高度",
+      "livePreview": "即時輸出預覽"
     },
     "playbook": {
       "close": "關閉",
@@ -36489,6 +36495,7 @@
       "importPlaceholder": "在此貼上 JSON",
       "jsonLabel": "編排組 JSON",
       "loopCount": "{{count}} 個迴圈",
+      "more": "更多操作",
       "name": "名稱",
       "nameRequired": "編排組名稱為必填。",
       "save": "儲存",

@@ -145,6 +145,16 @@
   animation: triad-loop-pulse 1.4s ease-in-out infinite;
 }
 
+.triad-shade-body {
+  transition:
+    height 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.triad-shade-dragging {
+  transition: none;
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .triad-panel-frost {
     -webkit-backdrop-filter: none;
@@ -159,6 +169,10 @@
   .triad-edge-flowing .react-flow__edge-path,
   .triad-edge-loop-active {
     animation: none;
+  }
+
+  .triad-shade-body {
+    transition: none;
   }
 }
 

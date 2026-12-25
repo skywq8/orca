@@ -18,32 +18,45 @@ import type { TriadProjectOption } from './triad-studio-selectors'
 export type TriadTopbarProps = {
   projects: readonly TriadProjectOption[]
   selectedProject: TriadProjectOption | null
+  sidebarOpen?: boolean | undefined
   onSelectProject: (projectId: string) => void
   configOpen: boolean
   onToggleConfig: () => void
   onOpenRunSidebar: () => void
+  onToggleSidebar?: (() => void) | undefined
 }
 
 export function TriadTopbar({
   projects,
   selectedProject,
+  sidebarOpen,
   onSelectProject,
   configOpen,
   onToggleConfig,
-  onOpenRunSidebar
+  onOpenRunSidebar,
+  onToggleSidebar
 }: TriadTopbarProps): React.JSX.Element {
   const t = useTranslate()
+  const sidebarLabel =
+    onToggleSidebar === undefined
+      ? t('triad.topbar.openRuns', 'Open Triad runs')
+      : sidebarOpen === true
+        ? t('triad.sidebar.collapse', 'Collapse sidebar')
+        : t('triad.sidebar.expand', 'Expand sidebar')
+  const handleSidebar = onToggleSidebar ?? onOpenRunSidebar
   return (
     <header className="right-sidebar-header-drag relative z-10 flex h-(--app-header-height) min-h-(--app-header-height) shrink-0 items-center gap-2 border-b border-triad-border bg-triad-surface/85 px-3">
       <div className="flex min-w-0 items-center gap-2 pl-[var(--mac-traffic-lights-width,0px)]">
         <div className="window-controls-leading-spacer" />
-        <div className="right-sidebar-header-no-drag xl:hidden">
+        <div className="right-sidebar-header-no-drag">
           <Button
             type="button"
             variant="ghost"
             size="icon-toolbar"
-            onClick={onOpenRunSidebar}
-            aria-label={t('triad.topbar.openRuns', 'Open Triad runs')}
+            onClick={handleSidebar}
+            aria-label={sidebarLabel}
+            aria-expanded={sidebarOpen ?? true}
+            title={sidebarLabel}
           >
             <PanelLeft aria-hidden="true" />
           </Button>

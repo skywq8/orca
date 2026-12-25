@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, ExternalLink, GitBranch, Maximize2, Minimize2 } from 'lucide-react'
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useMemo, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { NativeChatComposerEditorOwner } from '@/components/native-chat/composer/editor/native-chat-composer-editor-owner'
 import { NativeChatHostOutageOwner } from '@/components/native-chat/host-access/native-chat-host-outage-owner'
@@ -20,6 +20,7 @@ import type {
 } from '../../../../shared/triad-studio/triad-dag-contract'
 import type { TriadRoleMap, TriadStageStatus } from '../../../../shared/triad-studio/triad-types'
 import { cn } from '@/lib/class-names'
+import { extractTriadLivePreviewLine, pickTriadShadePreviewNode } from './triad-shade-preview'
 
 const NativeChatView = lazy(() => import('@/components/native-chat/NativeChatView'))
 
@@ -76,26 +77,40 @@ export function TriadTopShadeDrawer({
 }: TriadTopShadeDrawerProps): React.JSX.Element {
   const t = useTranslate()
   const [expanded, setExpanded] = useState(defaultExpanded)
+  const [opened, setOpened] = useState(defaultExpanded)
+  const [dragging, setDragging] = useState(false)
   const [heightPx, setHeightPx] = useState(COMPACT_HEIGHT)
-  const dragCleanupRef = useRef<(() => void) | null>(null)
+  const dragStartRef = useRef<{ y: number; height: number } | null>(null)
   const dagStates = useTriadPhase2Store((state) => state.dagStates)
   const roles = useTriadStudioStore((state) => state.snapshot?.config.roles)
   const nodeSummaries = useTriadPhase2Store((state) => state.nodeSummaries)
   const nodeWorktreeIds = useTriadPhase2Store((state) => state.nodeWorktreeIds)
   const nodeSessionIds = useTriadPhase2Store((state) => state.nodeSessionIds)
+  const liveDeltas = useTriadPhase2Store((state) => state.liveDeltas)
   const stateById = useMemo(
     () => new Map(dagStates.map((state) => [state.nodeId, state])),
     [dagStates]
   )
   const activeNode = useMemo<TriadDagNode | undefined>(() => {
-    const selected =
-      selectedNodeId === null
-        ? undefined
-        : template.nodes.find((node) => node.id === selectedNodeId)
+    const selected = template.nodes.find((node) => node.id === selectedNodeId)
     return selected ?? template.nodes[0]
   }, [template.nodes, selectedNodeId])
-  const activeStatus: TriadStageStatus =
-    activeNode === undefined ? 'pending' : (stateById.get(activeNode.id)?.status ?? 'pending')
+  const previewNode = useMemo(
+    () => pickTriadShadePreviewNode(template.nodes, dagStates, selectedNodeId),
+    [template.nodes, dagStates, selectedNodeId]
+  )
+  const previewStatus: TriadStageStatus = stateById.get(previewNode?.id ?? '')?.status ?? 'pending'
+  const previewSessionId = previewNode === undefined ? undefined : nodeSessionIds[previewNode.id]
+  const previewDelta = previewSessionId === undefined ? undefined : liveDeltas[previewSessionId]
+  const previewSummary = previewNode === undefined ? undefined : nodeSummaries[previewNode.id]
+  const previewText = extractTriadLivePreviewLine(previewDelta, previewSummary)
+  const previewDot = cn(
+    'size-1.5 shrink-0 rounded-full',
+    previewStatus === 'running'
+      ? 'animate-pulse bg-triad-beam motion-reduce:animate-none'
+      : DOT_TONE[previewStatus]
+  )
+  const activeStatus: TriadStageStatus = stateById.get(activeNode?.id ?? '')?.status ?? 'pending'
   const activeWorktreeId = activeNode === undefined ? undefined : nodeWorktreeIds[activeNode.id]
   const activeSessionId = activeNode === undefined ? undefined : nodeSessionIds[activeNode.id]
   const activeSummary = activeNode === undefined ? undefined : nodeSummaries[activeNode.id]
@@ -114,13 +129,8 @@ export function TriadTopShadeDrawer({
       conversation: activeSessionId
     }
   }, [activeNode, activeWorktreeId, activeSessionId])
-  const canMountSession =
-    expanded &&
-    activeNode !== undefined &&
-    activeSessionId !== undefined &&
-    target !== null &&
-    viewTab !== null
   const chatAgent: AgentType = resolveShadeAgent(activeNode?.agent, roles)
+  const activeDot = cn('size-2 shrink-0 rounded-full', DOT_TONE[activeStatus])
   const compacting = heightPx > COMPACT_HEIGHT
   const L = {
     title: t('triad.shade.title', 'Team live session'),
@@ -139,26 +149,23 @@ export function TriadTopShadeDrawer({
     worktree: t('triad.flow.worktree', 'Worktree'),
     compact: t('triad.shade.compact', 'Compact'),
     large: t('triad.shade.large', 'Large'),
-    resize: t('triad.shade.resize', 'Resize live session')
+    resize: t('triad.shade.resize', 'Resize live session'),
+    livePreview: t('triad.shade.livePreview', 'Live output preview')
   }
-  const startResize = (event: React.PointerEvent<HTMLDivElement>): void => {
-    event.preventDefault()
-    dragCleanupRef.current?.()
-    const startY = event.clientY
-    const startHeight = heightPx
-    const move = (moveEvent: PointerEvent): void => {
-      setHeightPx(clampHeight(startHeight + moveEvent.clientY - startY))
+  const onResizeStart = (event: React.PointerEvent<HTMLDivElement>): void => {
+    event.currentTarget.setPointerCapture(event.pointerId)
+    dragStartRef.current = { y: event.clientY, height: heightPx }
+    setDragging(true)
+  }
+  const onResizeMove = (event: React.PointerEvent<HTMLDivElement>): void => {
+    const start = dragStartRef.current
+    if (start !== null) {
+      setHeightPx(clampHeight(start.height + event.clientY - start.y))
     }
-    const stop = (): void => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', stop)
-      window.removeEventListener('pointercancel', stop)
-      dragCleanupRef.current = null
-    }
-    dragCleanupRef.current = stop
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', stop)
-    window.addEventListener('pointercancel', stop)
+  }
+  const onResizeEnd = (): void => {
+    dragStartRef.current = null
+    setDragging(false)
   }
   const onResizeKey = (event: React.KeyboardEvent<HTMLDivElement>): void => {
     const step = event.key === 'ArrowDown' ? 24 : event.key === 'ArrowUp' ? -24 : 0
@@ -168,7 +175,10 @@ export function TriadTopShadeDrawer({
     }
   }
   const toggleHeight = (): void => setHeightPx(compacting ? COMPACT_HEIGHT : LARGE_HEIGHT)
-  useEffect(() => () => dragCleanupRef.current?.(), [])
+  const toggleExpanded = (): void => {
+    setOpened(true)
+    setExpanded((value) => !value)
+  }
   return (
     <section className="flex flex-col gap-2 rounded-lg border border-triad-border bg-triad-surface p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -181,6 +191,7 @@ export function TriadTopShadeDrawer({
           {template.nodes.map((node) => {
             const status = stateById.get(node.id)?.status ?? 'pending'
             const active = node.id === activeNode?.id
+            const dot = cn('size-1.5 shrink-0 rounded-full', DOT_TONE[status])
             return (
               <button
                 key={node.id}
@@ -196,10 +207,7 @@ export function TriadTopShadeDrawer({
                     : 'border-triad-border bg-triad-panel-field text-triad-text-2 hover:bg-triad-hover'
                 )}
               >
-                <span
-                  className={cn('size-1.5 shrink-0 rounded-full', DOT_TONE[status])}
-                  aria-hidden="true"
-                />
+                <span className={dot} aria-hidden="true" />
                 <span className="max-w-36 truncate">{node.label}</span>
               </button>
             )
@@ -235,38 +243,58 @@ export function TriadTopShadeDrawer({
           variant="ghost"
           aria-label={expanded ? L.collapse : L.expand}
           aria-expanded={expanded}
-          onClick={() => setExpanded((value) => !value)}
+          onClick={toggleExpanded}
         >
           {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
         </Button>
       </div>
-      {!expanded || activeNode === undefined ? null : (
-        <div className="flex flex-col gap-2 border-t border-triad-border pt-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={cn('size-2 shrink-0 rounded-full', DOT_TONE[activeStatus])}
-              aria-hidden="true"
-            />
-            <span className="text-xs font-medium text-triad-text-1">{activeNode.label}</span>
-            <span className="text-2xs text-triad-text-2">{statusLabel(t, activeStatus)}</span>
-            {activeWorktreeId === undefined ? null : (
-              <span
-                className="flex items-center gap-1 text-2xs text-triad-text-3"
-                aria-label={L.worktree}
-                title={activeWorktreeId}
-              >
-                <GitBranch aria-hidden="true" className="size-3" />
-                <span className="truncate">{activeWorktreeId}</span>
-              </span>
-            )}
-          </div>
-          {canMountSession &&
-          target !== null &&
-          viewTab !== null &&
-          activeSessionId !== undefined ? (
+      {!expanded && previewNode !== undefined && previewText !== null ? (
+        <div
+          role="status"
+          aria-label={L.livePreview}
+          className="flex min-w-0 items-center gap-1.5 border-t border-triad-border pt-2 text-2xs text-triad-text-2"
+        >
+          <span className={previewDot} aria-hidden="true" />
+          <span className="shrink-0 font-medium text-triad-text-1">{previewNode.label}</span>
+          <span className="min-w-0 flex-1 truncate" title={previewText}>
+            {previewText}
+          </span>
+        </div>
+      ) : null}
+      {activeNode === undefined ? null : (
+        <div
+          className={cn(
+            'flex flex-col',
+            expanded ? 'gap-2 border-t border-triad-border pt-2' : 'gap-0'
+          )}
+        >
+          {expanded ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={activeDot} aria-hidden="true" />
+              <span className="text-xs font-medium text-triad-text-1">{activeNode.label}</span>
+              <span className="text-2xs text-triad-text-2">{statusLabel(t, activeStatus)}</span>
+              {activeWorktreeId === undefined ? null : (
+                <span
+                  className="flex items-center gap-1 text-2xs text-triad-text-3"
+                  aria-label={L.worktree}
+                  title={activeWorktreeId}
+                >
+                  <GitBranch aria-hidden="true" className="size-3" />
+                  <span className="truncate">{activeWorktreeId}</span>
+                </span>
+              )}
+            </div>
+          ) : null}
+          {opened && target !== null && viewTab !== null && activeSessionId !== undefined ? (
             <div
-              className="min-h-0 shrink-0 overflow-hidden rounded-md border border-triad-border bg-triad-bg"
-              style={{ height: heightPx }}
+              className={cn(
+                'triad-shade-body min-h-0 shrink-0 overflow-hidden rounded-md border border-triad-border bg-triad-bg',
+                dragging && 'triad-shade-dragging',
+                !expanded && 'pointer-events-none opacity-0'
+              )}
+              style={{ height: expanded ? heightPx : 0 }}
+              aria-hidden={!expanded}
+              inert={!expanded}
             >
               <NativeChatViewTabContext value={viewTab}>
                 <NativeChatPaneLifetime
@@ -298,9 +326,12 @@ export function TriadTopShadeDrawer({
                 </NativeChatPaneLifetime>
               </NativeChatViewTabContext>
             </div>
-          ) : (
+          ) : expanded ? (
             <div
-              className="flex min-h-0 shrink-0 flex-col gap-1 overflow-y-auto rounded-md border border-dashed border-triad-border bg-triad-panel-field p-3 scrollbar-sleek"
+              className={cn(
+                'flex min-h-0 shrink-0 flex-col gap-1 overflow-y-auto rounded-md border border-dashed border-triad-border bg-triad-panel-field p-3 scrollbar-sleek',
+                dragging && 'triad-shade-dragging'
+              )}
               style={{ height: heightPx }}
             >
               <div className="text-xs font-medium text-triad-text-1">{L.emptyTitle}</div>
@@ -308,19 +339,25 @@ export function TriadTopShadeDrawer({
               <div className="pt-1 text-2xs font-medium text-triad-text-2">{L.latestSummary}</div>
               <p className="text-2xs text-triad-text-3">{activeSummary ?? L.noSummary}</p>
             </div>
-          )}
-          <div
-            role="separator"
-            aria-orientation="horizontal"
-            aria-label={L.resize}
-            aria-valuenow={heightPx}
-            tabIndex={0}
-            onPointerDown={startResize}
-            onKeyDown={onResizeKey}
-            className="flex h-3 shrink-0 cursor-row-resize touch-none items-center justify-center rounded-sm text-triad-text-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-triad-focus"
-          >
-            <span className="h-1 w-10 rounded-full bg-triad-border" aria-hidden="true" />
-          </div>
+          ) : null}
+          {expanded ? (
+            <div
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label={L.resize}
+              aria-valuenow={heightPx}
+              tabIndex={0}
+              onPointerDown={onResizeStart}
+              onPointerMove={onResizeMove}
+              onPointerUp={onResizeEnd}
+              onPointerCancel={onResizeEnd}
+              onDoubleClick={toggleHeight}
+              onKeyDown={onResizeKey}
+              className="flex h-4 shrink-0 cursor-row-resize touch-none items-center justify-center rounded-sm text-triad-text-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-triad-focus"
+            >
+              <span className="h-1 w-10 rounded-full bg-triad-border" aria-hidden="true" />
+            </div>
+          ) : null}
         </div>
       )}
     </section>

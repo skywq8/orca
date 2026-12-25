@@ -1,19 +1,55 @@
-import { Copy, Download, Pencil, Star, Trash2 } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { Copy, Download, MoreHorizontal, Pencil, Star, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { TriadDagTemplate } from '../../../../shared/triad-studio/triad-dag-contract'
 import {
   summarizeTriadPlaybook,
-  type TriadPlaybookMeta
+  type TriadPlaybookMeta,
+  type TriadPlaybookSummary
 } from '../../../../shared/triad-studio/triad-playbook-meta'
+import type { TriadRole, TriadRoleMap } from '../../../../shared/triad-studio/triad-types'
 
-const CARD = 'rounded-md border px-2.5 py-2 transition-colors'
+const CARD = 'group rounded-md border px-2.5 py-2 transition-colors'
+const REVEAL =
+  'shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100'
+
+const isTriadRole = (value: string): value is TriadRole =>
+  value === 'coordinator' || value === 'executor' || value === 'advisor'
+
+function resolveAgent(agent: string, roles: TriadRoleMap | undefined): string {
+  if (roles === undefined || !isTriadRole(agent)) {
+    return agent
+  }
+  const mapped = roles[agent].agent.trim()
+  return mapped.length > 0 ? mapped : agent
+}
+
+function roleFlowText(
+  summaries: TriadPlaybookSummary['roleSummaries'],
+  roles: TriadRoleMap | undefined
+): string {
+  const segments = summaries
+    .filter((item) => item.role.length > 0 || item.agent.length > 0)
+    .map((item) =>
+      item.agent.length > 0 ? `${item.role}(${resolveAgent(item.agent, roles)})` : item.role
+    )
+  const shown = segments.slice(0, 3)
+  const flow = shown.join(' → ')
+  const extra = segments.length - shown.length
+  return extra > 0 ? `${flow} +${extra}` : flow
+}
 
 export type TriadPlaybookCardProps = {
   template: TriadDagTemplate
   meta?: TriadPlaybookMeta | undefined
+  roles?: TriadRoleMap | undefined
   active: boolean
   onSelect: (template: TriadDagTemplate) => void
   onDuplicate: (template: TriadDagTemplate) => void
@@ -24,43 +60,25 @@ export type TriadPlaybookCardProps = {
 }
 
 export function TriadPlaybookCard(props: TriadPlaybookCardProps): React.JSX.Element {
-  const { template, meta, active, onSelect, onDuplicate, onExport } = props
+  const { template, meta, roles, active, onSelect, onDuplicate, onExport } = props
   const { onSetDefault, onEditPlaybook, onDelete } = props
   const t = useTranslate()
   const summary = summarizeTriadPlaybook(template)
-  const nodeCount = t('triad.sidebar.nodeCount', '{{count}} nodes', { count: summary.nodeCount })
-  const loopCount = t('triad.playbook.loopCount', '{{count}} loops', {
-    count: summary.loopEdgeCount
-  })
-  const roles = summary.roleSummaries.filter(
-    (item) => item.role.length > 0 || item.agent.length > 0
-  )
-  const moreRoles = roles.length - 3
+  const counts = [
+    t('triad.sidebar.nodeCount', '{{count}} nodes', { count: summary.nodeCount }),
+    t('triad.playbook.loopCount', '{{count}} loops', { count: summary.loopEdgeCount })
+  ].join(' · ')
+  const tags = (meta?.tags ?? []).slice(0, 2).map((tag) => `#${tag}`)
+  const metaLine = tags.length > 0 ? `${counts} · ${tags.join(' ')}` : counts
+  const flow = active ? roleFlowText(summary.roleSummaries, roles) : ''
   const isDefault = meta?.isDefault === true
-  const defaultBadge = t('triad.playbook.defaultBadge', 'Default')
+  const defaultLabel = t('triad.playbook.defaultBadge', 'Default')
+  const moreLabel = t('triad.playbook.more', 'More actions')
   const setDefaultLabel = t('triad.playbook.setDefault', 'Set default')
   const editLabel = t('triad.playbook.editMeta', 'Edit details')
   const duplicateLabel = t('triad.playbook.duplicate', 'Duplicate')
   const exportLabel = t('triad.playbook.exportJson', 'Export JSON')
   const deleteLabel = t('triad.playbook.delete', 'Delete')
-  const action = (
-    name: string,
-    Icon: typeof Star,
-    onClick: () => void,
-    disabled = false
-  ): React.JSX.Element => (
-    <Button
-      type="button"
-      size="icon-xs"
-      variant="ghost"
-      aria-label={name}
-      title={name}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <Icon aria-hidden="true" />
-    </Button>
-  )
   return (
     <article
       className={cn(
@@ -68,60 +86,73 @@ export function TriadPlaybookCard(props: TriadPlaybookCardProps): React.JSX.Elem
         active ? 'border-triad-beam bg-triad-selected' : 'border-triad-border bg-triad-panel-field'
       )}
     >
-      <button
-        type="button"
-        aria-current={active ? 'true' : undefined}
-        onClick={() => onSelect(template)}
-        className="block w-full min-w-0 text-left"
-      >
-        <div className="flex items-center gap-1.5">
-          <span className="min-w-0 flex-1 truncate text-xs font-medium text-triad-text-1">
-            {template.name}
+      <div className="flex items-start gap-1">
+        <button
+          type="button"
+          aria-current={active ? 'true' : undefined}
+          title={meta?.description}
+          onClick={() => onSelect(template)}
+          className="block min-w-0 flex-1 text-left"
+        >
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="min-w-0 truncate text-xs font-medium text-triad-text-1">
+              {template.name}
+            </span>
+            {isDefault ? (
+              <span title={defaultLabel} className="flex shrink-0 items-center">
+                <Star aria-hidden="true" className="size-3 fill-triad-beam text-triad-beam" />
+              </span>
+            ) : null}
           </span>
-          {isDefault ? (
-            <Badge variant="compactOutline">
-              <Star aria-hidden="true" />
-              {defaultBadge}
-            </Badge>
+          <span className="mt-0.5 block truncate text-2xs text-triad-text-2">{metaLine}</span>
+          {flow.length > 0 ? (
+            <span className="mt-1 block truncate text-2xs text-triad-text-3">{flow}</span>
           ) : null}
-        </div>
-        {meta?.description ? (
-          <p className="mt-0.5 truncate text-2xs text-triad-text-2">{meta.description}</p>
-        ) : null}
-        {meta?.tags && meta.tags.length > 0 ? (
-          <div className="mt-1 flex flex-wrap gap-1">
-            {meta.tags.map((tag) => (
-              <Badge key={tag} variant="compactSubtle">
-                {tag}
-              </Badge>
-            ))}
-          </div>
-        ) : null}
-        <div className="mt-1 flex flex-wrap gap-1">
-          <Badge variant="compactMuted">{nodeCount}</Badge>
-          <Badge variant="compactMuted">{loopCount}</Badge>
-        </div>
-        {roles.length > 0 ? (
-          <div className="mt-1 flex flex-wrap gap-1">
-            {roles.slice(0, 3).map((item) => (
-              <Badge key={item.nodeId} variant="compactSubtle">
-                {item.agent.length > 0 ? `${item.role} → ${item.agent}` : item.role}
-              </Badge>
-            ))}
-            {moreRoles > 0 ? <Badge variant="compactSubtle">{`+${moreRoles}`}</Badge> : null}
-          </div>
-        ) : null}
-      </button>
-      <div className="mt-1.5 flex items-center gap-0.5">
-        {onSetDefault === undefined
-          ? null
-          : action(setDefaultLabel, Star, () => onSetDefault(template.id), isDefault)}
-        {onEditPlaybook === undefined
-          ? null
-          : action(editLabel, Pencil, () => onEditPlaybook(template, meta))}
-        {action(duplicateLabel, Copy, () => onDuplicate(template))}
-        {action(exportLabel, Download, () => onExport(template, meta))}
-        {onDelete === undefined ? null : action(deleteLabel, Trash2, () => onDelete(template.id))}
+        </button>
+        <span className={REVEAL}>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                aria-label={moreLabel}
+                title={moreLabel}
+                onClick={(event) => event.stopPropagation()}
+              >
+                <MoreHorizontal aria-hidden="true" className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" sideOffset={4}>
+              {onSetDefault === undefined ? null : (
+                <DropdownMenuItem disabled={isDefault} onSelect={() => onSetDefault(template.id)}>
+                  <Star aria-hidden="true" className="size-3.5" />
+                  {setDefaultLabel}
+                </DropdownMenuItem>
+              )}
+              {onEditPlaybook === undefined ? null : (
+                <DropdownMenuItem onSelect={() => onEditPlaybook(template, meta)}>
+                  <Pencil aria-hidden="true" className="size-3.5" />
+                  {editLabel}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onSelect={() => onDuplicate(template)}>
+                <Copy aria-hidden="true" className="size-3.5" />
+                {duplicateLabel}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onExport(template, meta)}>
+                <Download aria-hidden="true" className="size-3.5" />
+                {exportLabel}
+              </DropdownMenuItem>
+              {onDelete === undefined ? null : (
+                <DropdownMenuItem variant="destructive" onSelect={() => onDelete(template.id)}>
+                  <Trash2 aria-hidden="true" className="size-3.5" />
+                  {deleteLabel}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </span>
       </div>
     </article>
   )

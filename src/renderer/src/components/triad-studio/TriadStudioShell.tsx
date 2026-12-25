@@ -10,13 +10,12 @@ import {
 } from '@/components/ui/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useMediaQuery } from '@/hooks/use-media-query'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTriadPhase2Store } from '@/store/triad-studio/triad-phase2-store'
 import { useTriadPlaybookMetaStore } from '@/store/triad-studio/triad-playbook-meta-store'
 import { useTriadStudioStore } from '@/store/triad-studio/triad-studio-store'
 import {
-  TRIAD_DAG_MAX_NODES,
   createDefaultTriadDagTemplate,
   type TriadDagTemplate
 } from '../../../../shared/triad-studio/triad-dag-contract'
@@ -45,24 +44,6 @@ const TABS = ['flow', 'discuss', 'runs'] as const
 
 type PlaybookDialogKind = 'edit' | 'export' | 'import' | 'saveAs'
 type PlaybookDialogState = { kind: PlaybookDialogKind; template: TriadDagTemplate | undefined }
-
-function addWorkflowNode(template: TriadDagTemplate, t: Translate): TriadDagTemplate {
-  if (template.nodes.length >= TRIAD_DAG_MAX_NODES) {
-    return template
-  }
-  let index = template.nodes.length + 1
-  while (template.nodes.some((node) => node.id === `node-${index}`)) {
-    index += 1
-  }
-  const label = t('triad.dag.nodeHeading', 'Node {{index}}', { index })
-  return {
-    ...template,
-    nodes: [
-      ...template.nodes,
-      { id: `node-${index}`, label, kind: 'agent', dependsOn: [], worktreePolicy: 'isolated' }
-    ]
-  }
-}
 
 function unwrapGuard<T>(result: { ok: true; value: T } | { ok: false; message: string }): T {
   if (!result.ok) {
@@ -97,6 +78,7 @@ export default function TriadStudioShell(): React.JSX.Element {
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
   const [configOpen, setConfigOpen] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
   const [runsSheetOpen, setRunsSheetOpen] = useState(false)
   const [configSheetOpen, setConfigSheetOpen] = useState(false)
   const [view, setView] = useState<string>('flow')
@@ -146,6 +128,8 @@ export default function TriadStudioShell(): React.JSX.Element {
 
   const handleToggleConfig = (): void =>
     isWide ? setConfigOpen((open) => !open) : setConfigSheetOpen(true)
+  const toggleSidebar = (): void =>
+    isWide ? setSidebarOpen((open) => !open) : setRunsSheetOpen(true)
   const handleSelectTemplate = (next: TriadDagTemplate): void => {
     defaultAppliedRef.current = true
     setTemplate(next)
@@ -211,8 +195,9 @@ export default function TriadStudioShell(): React.JSX.Element {
       <TriadWorkflowSidebar
         template={template}
         detectedAgents={agents}
+        roles={roles ?? undefined}
         onSelectTemplate={handleSelectTemplate}
-        onAddNode={() => setTemplate((current) => addWorkflowNode(current, t))}
+        onCollapseSidebar={() => setSidebarOpen(false)}
         onNewTemplate={handleNewTemplate}
         onDuplicateTemplate={handleDuplicateTemplate}
         onEditPlaybook={(target) => setDialog({ kind: 'edit', template: target })}
@@ -236,8 +221,8 @@ export default function TriadStudioShell(): React.JSX.Element {
     )
   const mainClass =
     view === 'flow'
-      ? 'mx-auto flex w-full min-w-0 flex-col gap-4 p-4'
-      : 'mx-auto flex w-full max-w-5xl flex-col gap-4 p-4'
+      ? 'mx-auto flex min-h-0 w-full min-w-0 flex-1 flex-col gap-4 p-4'
+      : 'mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col gap-4 p-4'
 
   return (
     <div
@@ -252,10 +237,12 @@ export default function TriadStudioShell(): React.JSX.Element {
           onSelectProject={setSelectedProjectId}
           configOpen={isWide ? configOpen : configSheetOpen}
           onToggleConfig={handleToggleConfig}
+          sidebarOpen={isWide ? sidebarOpen : runsSheetOpen}
+          onToggleSidebar={toggleSidebar}
           onOpenRunSidebar={() => setRunsSheetOpen(true)}
         />
         <div className="flex min-h-0 flex-1">
-          {ready && isWide ? (
+          {ready && isWide && sidebarOpen ? (
             <div className="flex w-[280px] shrink-0 flex-col">{leftSidebar}</div>
           ) : null}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -290,13 +277,13 @@ export default function TriadStudioShell(): React.JSX.Element {
                 )}
               </div>
             ) : (
-              <ScrollArea className="min-h-0 flex-1">
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 <main className={mainClass}>
                   {diagnostics && (diagnostics.loadFailed || diagnostics.warnings.length > 0) ? (
                     <div
                       role="alert"
                       data-triad-config-diagnostics=""
-                      className="rounded-md border border-triad-ember/60 triad-panel-frost bg-triad-surface/95 p-3 text-xs text-triad-text-2"
+                      className="shrink-0 rounded-md border border-triad-ember/60 triad-panel-frost bg-triad-surface/95 p-3 text-xs text-triad-text-2"
                     >
                       <div className="font-medium text-triad-text-1">
                         {t('triad.shell.configDiagnosticsTitle', 'Triad config needs attention')}
@@ -314,8 +301,8 @@ export default function TriadStudioShell(): React.JSX.Element {
                       ) : null}
                     </div>
                   ) : null}
-                  <Tabs value={view} onValueChange={setView}>
-                    <TabsList>
+                  <Tabs value={view} onValueChange={setView} className="min-h-0 flex-1">
+                    <TabsList className="shrink-0">
                       {TABS.map((value) => (
                         <TabsTrigger key={value} value={value}>
                           {value === 'flow'
@@ -326,32 +313,35 @@ export default function TriadStudioShell(): React.JSX.Element {
                         </TabsTrigger>
                       ))}
                     </TabsList>
-                    <TabsContent value="flow">
+                    <TabsContent value="flow" className="flex min-h-0 flex-col">
                       <TriadWorkflowWorkbench
                         key={template.id}
                         template={template}
                         onChangeTemplate={setTemplate}
-                        onAddNode={() => setTemplate((current) => addWorkflowNode(current, t))}
                         onSaveAsPlaybook={() => setDialog({ kind: 'saveAs', template })}
                       />
                     </TabsContent>
-                    <TabsContent value="discuss">
-                      <TriadDiscussView selectedProject={project} detectedAgents={agents} />
+                    <TabsContent value="discuss" className="flex min-h-0 flex-col">
+                      <ScrollArea className="min-h-0 flex-1">
+                        <TriadDiscussView selectedProject={project} detectedAgents={agents} />
+                      </ScrollArea>
                     </TabsContent>
-                    <TabsContent value="runs">
-                      {selectedRun?.mode === 'arena' ? (
-                        <TriadArenaStage run={selectedRun} />
-                      ) : (
-                        <TriadPipelineStage
-                          run={selectedRun}
-                          roles={roles}
-                          onSwitchView={(next) => setView(next === 'dag' ? 'flow' : next)}
-                        />
-                      )}
+                    <TabsContent value="runs" className="flex min-h-0 flex-col">
+                      <ScrollArea className="min-h-0 flex-1">
+                        {selectedRun?.mode === 'arena' ? (
+                          <TriadArenaStage run={selectedRun} />
+                        ) : (
+                          <TriadPipelineStage
+                            run={selectedRun}
+                            roles={roles}
+                            onSwitchView={(next) => setView(next === 'dag' ? 'flow' : next)}
+                          />
+                        )}
+                      </ScrollArea>
                     </TabsContent>
                   </Tabs>
                 </main>
-              </ScrollArea>
+              </div>
             )}
           </div>
           {ready && isWide && configOpen ? (

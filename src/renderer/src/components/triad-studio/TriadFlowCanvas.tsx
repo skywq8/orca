@@ -326,7 +326,7 @@ export function TriadFlowCanvas({
   }
 
   return (
-    <div className="flex h-full min-h-[360px] w-full flex-col gap-2">
+    <div className="flex min-h-0 w-full flex-1 flex-col gap-2">
       <div className="flex items-center gap-2">
         <span className="text-2xs text-triad-text-2">{label}</span>
         <Select value={template.id} disabled={busy} onValueChange={handlePickTemplate}>
@@ -361,7 +361,7 @@ export function TriadFlowCanvas({
           </Button>
         </div>
       )}
-      <div className="h-[560px] min-h-0 w-full overflow-hidden rounded-lg border border-triad-border bg-triad-bg">
+      <div className="min-h-[260px] w-full flex-1 overflow-hidden rounded-lg border border-triad-border bg-triad-bg">
         <TriadLoopEdgeSelectContext value={selectLoop}>
           <ReactFlow<TriadFlowNode, Edge>
             key={fitRevision}
