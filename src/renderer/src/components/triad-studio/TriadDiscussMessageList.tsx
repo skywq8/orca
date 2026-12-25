@@ -146,7 +146,7 @@ function LiveDeltaRow({ liveDelta, onPromoteToFlow }: LiveDeltaRowProps): React.
       </span>
       <CommentMarkdown
         content={liveDelta}
-        growing={true}
+        growing
         variant="compact"
         singleTildeStrikethrough={false}
         className="text-xs text-triad-text-1"

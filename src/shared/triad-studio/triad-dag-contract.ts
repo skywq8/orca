@@ -143,14 +143,13 @@ export function validateTriadDagTemplate(
     if (node.label.trim().length === 0) {
       return invalid('dag_empty_node_label', `DAG node ${nodeId} needs a label.`)
     }
-    if (node.maxRetries !== undefined) {
-      if (
-        !Number.isInteger(node.maxRetries) ||
+    if (
+      node.maxRetries !== undefined &&
+      (!Number.isInteger(node.maxRetries) ||
         node.maxRetries < 0 ||
-        node.maxRetries > TRIAD_DAG_MAX_RETRIES_CAP
-      ) {
-        return invalid('dag_invalid_max_retries', `Node ${nodeId} maxRetries must be 0 or 1.`)
-      }
+        node.maxRetries > TRIAD_DAG_MAX_RETRIES_CAP)
+    ) {
+      return invalid('dag_invalid_max_retries', `Node ${nodeId} maxRetries must be 0 or 1.`)
     }
     if (node.worktreePolicy !== undefined && !isTriadWorktreePolicy(node.worktreePolicy)) {
       return invalid(
