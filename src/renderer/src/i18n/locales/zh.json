@@ -36659,6 +36659,35 @@
       "steps": "3 步上手：① 顶部选项目 → ② 输入本轮需求目标 → ③ 点「一键运行整队」",
       "dismiss": "知道了"
     },
+    "groups": {
+      "tabGroups": "需求组",
+      "tabPlaybooks": "编排模板",
+      "goalPlaceholder": "输入一条隔离运行的需求目标...",
+      "allowedPlaceholder": "允许路径（可选，逗号分隔）",
+      "createAndRun": "新建并隔离运行",
+      "tierT0": "T0 单兵",
+      "tierT1": "T1 双人",
+      "tierT2": "T2 四角",
+      "concurrency": "并行上限",
+      "folderLocked": "文件夹项目锁定串行 (1)",
+      "empty": "暂无需求组，在上方输入需求即可隔离并行开跑。",
+      "noProject": "请先在顶部选择一个项目。",
+      "start": "启动",
+      "cancel": "停止",
+      "audit": "体检",
+      "remove": "删除",
+      "scopeClean": "范围干净 ({{count}})",
+      "scopeBlocked": "拦截敏感文件: {{count}}",
+      "scopeOutOfScope": "越界文件: {{count}}"
+    },
+    "quickActions": {
+      "label": "高频动作",
+      "discuss": "/discuss 对齐",
+      "crossReview": "/cross-review 异源红队",
+      "handoff": "跨模型接力",
+      "scopeCheck": "范围与密钥体检",
+      "noWorktree": "请先启动或选中一个带有工作树的需求组。"
+    },
     "web": {
       "desktopOnly": "Triad 模式需要使用 Orca 桌面应用。"
     },

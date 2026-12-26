@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useTriadDagRunStore } from '@/store/triad-studio/triad-dag-run-store'
+import { useTriadPhase2Store } from '@/store/triad-studio/triad-phase2-store'
 import type { TriadDagTemplate } from '../../../../shared/triad-studio/triad-dag-contract'
 import { TriadDagRunHistorySheet } from './TriadDagRunHistorySheet'
 import { TriadFlowCanvas } from './TriadFlowCanvas'
+import { TriadGroupQuickActions } from './TriadGroupQuickActions'
 import { TriadNodeInspectorDrawer } from './TriadNodeInspectorDrawer'
 import { TriadQuickStartGuide } from './TriadQuickStartGuide'
 import { TriadRunClosureBanner } from './TriadRunClosureBanner'
 import { TriadTopShadeDrawer } from './TriadTopShadeDrawer'
 import { TriadWorkbenchToolbar } from './TriadWorkbenchToolbar'
+import type { TriadProjectOption } from './triad-studio-selectors'
 import { useTriadWorkflowWorkbench } from './use-triad-workflow-workbench'
 
 export type TriadWorkflowWorkbenchProps = {
@@ -16,19 +19,28 @@ export type TriadWorkflowWorkbenchProps = {
   onChangeTemplate: (template: TriadDagTemplate) => void
   onSaveAsPlaybook?: () => void
   projectId?: string
+  project?: TriadProjectOption | null
+  onPromoteToDiscuss?: () => void
+  onContinuationStarted?: () => void
   onActiveNodeChange?: (nodeId: string | null) => void
   onOpenCompanion?: (tab: 'artifacts' | 'source-control') => void
 }
 
 export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): React.JSX.Element {
   const { template, onChangeTemplate, onSaveAsPlaybook, projectId, onActiveNodeChange } = props
-  const { onOpenCompanion } = props
+  const { project = null, onPromoteToDiscuss, onContinuationStarted, onOpenCompanion } = props
   const t = useTranslate()
   const wb = useTriadWorkflowWorkbench(props)
   const [inspectedNodeId, setInspectedNodeId] = useState<string | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const pendingFlowGoal = useTriadDagRunStore((state) => state.pendingFlowGoal)
   const consumePendingFlowGoal = useTriadDagRunStore((state) => state.consumePendingFlowGoal)
+  const nodeWorktreeIds = useTriadPhase2Store((state) => state.nodeWorktreeIds)
+  const activeNode = template.nodes.find((node) => node.id === wb.view.activeNodeId)
+  const activeWorktreeId =
+    (wb.view.activeNodeId ? nodeWorktreeIds[wb.view.activeNodeId] : undefined) ??
+    Object.values(nodeWorktreeIds)[0] ??
+    null
   const { autoRun, setRunGoal } = wb.run
   const { stopAuto, setAutoRun, setFeedback, setLastAutoRunDispatch } = wb.auto
   useEffect(() => {
@@ -141,6 +153,14 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
           feedback={wb.run.feedback}
           mode={wb.edit.mode}
           onModeChange={wb.edit.setMode}
+        />
+        <TriadGroupQuickActions
+          project={project}
+          activeWorktreeId={activeWorktreeId}
+          activeGoal={wb.run.runGoal}
+          activeAgent={activeNode?.agent ?? null}
+          onPromoteToDiscuss={onPromoteToDiscuss}
+          onSessionStarted={onContinuationStarted}
         />
         <TriadRunClosureBanner
           summary={wb.closureSummary}

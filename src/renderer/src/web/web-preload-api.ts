@@ -48,6 +48,7 @@ import { createWebTriadPhase2Api } from './preload-api/triad/web-triad-phase2-ap
 import { createWebTriadLiveApi } from './preload-api/triad/web-triad-live-api'
 import { createWebTriadPlaybookMetaApi } from './preload-api/triad/web-triad-playbook-meta-api'
 import { createWebTriadDagRunApi } from './preload-api/triad/web-triad-dag-run-api'
+import { createWebTriadGroupsApi } from './preload-api/triad/web-triad-groups-api'
 import { createHooksApi, createRuntimeNamespaceApi } from './preload-api/web-review-api'
 import { createWebJiraApi } from './preload-api/jira/web-jira-api'
 import { callRuntimeResult } from './runtime/client/web-runtime-calls'
@@ -72,9 +73,8 @@ import { readStoredWebRuntimeEnvironment } from './pairing/web-runtime-environme
 
 export function installWebPreloadApi(): void {
   webRuntimeState.activeEnvironment = readStoredWebRuntimeEnvironment()
-  const webWindow = window as unknown as { __ORCA_WEB_CLIENT__?: boolean }
-  webWindow.__ORCA_WEB_CLIENT__ = true
-  window.api = withFallback(createWebPreloadApi(), []) as PreloadApi
+  Reflect.set(window, '__ORCA_WEB_CLIENT__', true)
+  Reflect.set(window, 'api', withFallback(createWebPreloadApi(), []))
 }
 
 function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins' | 'speech'> & {
@@ -228,6 +228,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     triadPhase2: createWebTriadPhase2Api(),
     triadLive: createWebTriadLiveApi(),
     triadPlaybookMeta: createWebTriadPlaybookMetaApi(),
-    triadDagRuns: createWebTriadDagRunApi()
+    triadDagRuns: createWebTriadDagRunApi(),
+    triadGroups: createWebTriadGroupsApi()
   }
 }

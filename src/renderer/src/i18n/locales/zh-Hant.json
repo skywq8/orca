@@ -36642,6 +36642,35 @@
       "steps": "3 步上手：① 頂部選專案 → ② 輸入本輪需求目標 → ③ 點「一鍵執行整隊」",
       "dismiss": "知道了"
     },
+    "groups": {
+      "tabGroups": "需求組",
+      "tabPlaybooks": "編排範本",
+      "goalPlaceholder": "輸入一條隔離執行的需求目標...",
+      "allowedPlaceholder": "允許路徑（可選，逗號分隔）",
+      "createAndRun": "新建並隔離執行",
+      "tierT0": "T0 單兵",
+      "tierT1": "T1 雙人",
+      "tierT2": "T2 四角",
+      "concurrency": "並行上限",
+      "folderLocked": "資料夾專案鎖定串行 (1)",
+      "empty": "暫無需求組，在上方輸入需求即可隔離並行開跑。",
+      "noProject": "請先在頂部選擇一個專案。",
+      "start": "啟動",
+      "cancel": "停止",
+      "audit": "體檢",
+      "remove": "刪除",
+      "scopeClean": "範圍乾淨 ({{count}})",
+      "scopeBlocked": "攔截敏感檔案: {{count}}",
+      "scopeOutOfScope": "越界檔案: {{count}}"
+    },
+    "quickActions": {
+      "label": "高頻動作",
+      "discuss": "/discuss 對齊",
+      "crossReview": "/cross-review 異源紅隊",
+      "handoff": "跨模型接力",
+      "scopeCheck": "範圍與密鑰體檢",
+      "noWorktree": "請先啟動或選取一個帶有工作樹的需求組。"
+    },
     "web": {
       "desktopOnly": "Triad 模式需要使用 Orca 桌面應用程式。"
     },

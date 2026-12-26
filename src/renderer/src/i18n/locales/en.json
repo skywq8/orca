@@ -36690,6 +36690,35 @@
       "steps": "Quick start: ① Select a project above → ② Enter your goal → ③ Click Run team",
       "dismiss": "Got it"
     },
+    "groups": {
+      "tabGroups": "Demand groups",
+      "tabPlaybooks": "Playbooks",
+      "goalPlaceholder": "New isolated demand goal...",
+      "allowedPlaceholder": "Allowed paths (optional, comma-separated)",
+      "createAndRun": "New & isolate run",
+      "tierT0": "T0 Solo",
+      "tierT1": "T1 Duo",
+      "tierT2": "T2 Squad",
+      "concurrency": "Max parallel",
+      "folderLocked": "Folder project locked to 1",
+      "empty": "No demand groups yet. Create one above to run in an isolated worktree.",
+      "noProject": "Select a project above first.",
+      "start": "Run",
+      "cancel": "Stop",
+      "audit": "Scope",
+      "remove": "Delete",
+      "scopeClean": "Scope clean ({{count}})",
+      "scopeBlocked": "Blocked secrets: {{count}}",
+      "scopeOutOfScope": "Out of scope: {{count}}"
+    },
+    "quickActions": {
+      "label": "Workflow actions",
+      "discuss": "/discuss Align",
+      "crossReview": "/cross-review Red Team",
+      "handoff": "Cross-model handoff",
+      "scopeCheck": "Scope & secret check",
+      "noWorktree": "Run or select a group with an active worktree first."
+    },
     "web": {
       "desktopOnly": "Triad Mode requires the Orca desktop app."
     },
