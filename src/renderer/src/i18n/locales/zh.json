@@ -36577,6 +36577,24 @@
       "viewDiscuss": "讨论",
       "legacyRuns": "经典运行"
     },
+    "overview": {
+      "title": "概览",
+      "review": "审查",
+      "files": "文件",
+      "terminal": "终端",
+      "checks": "检查",
+      "ports": "端口",
+      "subAgents": "子智能体",
+      "artifacts": "产物",
+      "tasks": "任务输出",
+      "noWorkspace": "当前项目没有可用工作区。",
+      "noArtifacts": "暂无产物。",
+      "noTasks": "暂无任务输出。",
+      "copyArtifact": "复制产物",
+      "copied": "已复制",
+      "closePanel": "关闭面板",
+      "workspaceLabel": "工作区"
+    },
     "sidebar": {
       "title": "工作流",
       "subtitle": "工作流模板与操作",

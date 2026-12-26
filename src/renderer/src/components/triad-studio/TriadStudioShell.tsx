@@ -15,9 +15,11 @@ import * as dag from '../../../../shared/triad-studio/triad-dag-contract'
 import * as playbookMeta from '../../../../shared/triad-studio/triad-playbook-meta'
 import { createTriadBuiltinWorkflowTemplates } from '../../../../shared/triad-studio/triad-workflow-templates'
 import { TriadArenaStage } from './TriadArenaStage'
+import { TriadCompanionPanel } from './TriadCompanionPanel'
 import { TriadConfigDrawer } from './TriadConfigDrawer'
 import { TriadDiscussView } from './TriadDiscussView'
 import { TriadDotWave } from './TriadDotWave'
+import { TriadOverviewMenu } from './TriadOverviewMenu'
 import { TriadPipelineStage } from './TriadPipelineStage'
 import { TriadPlaybookDialog } from './TriadPlaybookDialog'
 import { TriadProjectBootstrapBar } from './TriadProjectBootstrapBar'
@@ -25,6 +27,7 @@ import { TriadRunSidebar } from './TriadRunSidebar'
 import { TriadTopbar } from './TriadTopbar'
 import { TriadWorkflowSidebar } from './TriadWorkflowSidebar'
 import { TriadWorkflowWorkbench } from './TriadWorkflowWorkbench'
+import type { TriadCompanionTab } from './triad-companion-model'
 import { mergeTriadDetectedAgents } from './triad-flow-mapper'
 import { useTriadProjectLinkage } from './use-triad-project-linkage'
 
@@ -76,8 +79,10 @@ export default function TriadStudioShell(): React.JSX.Element {
   const [dialog, setDialog] = useState<DialogState | null>(null)
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
   const [configOpen, setConfigOpen] = useState(false)
+  const [companionTab, setCompanionTab] = useState<TriadCompanionTab | null>(null)
+  const [activeNodeId, setActiveNodeId] = useState<string | null>(null)
   const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [sheet, setSheet] = useState<'runs' | 'config' | null>(null)
+  const [sheet, setSheet] = useState<'runs' | 'config' | 'companion' | null>(null)
   const [view, setView] = useState('flow')
   const [workbenchEpoch, setWorkbenchEpoch] = useState(0)
   const [focusTitleSignal, setFocusTitleSignal] = useState(0)
@@ -156,17 +161,21 @@ export default function TriadStudioShell(): React.JSX.Element {
   const handlePlaybookImport = async (doc: playbookMeta.TriadPlaybookDocument): Promise<void> =>
     handleSelectTemplate(await persistNew(doc.template, doc.template.name, doc.meta))
   const sheetTitle =
-    sheet === 'config'
-      ? t('triad.sheet.configTitle', 'Configuration')
-      : view === 'flow'
-        ? t('triad.sidebar.title', 'Workflows')
-        : t('triad.sheet.runsTitle', 'Runs')
+    sheet === 'companion'
+      ? t('triad.overview.title', 'Overview')
+      : sheet === 'config'
+        ? t('triad.sheet.configTitle', 'Configuration')
+        : view === 'flow'
+          ? t('triad.sidebar.title', 'Workflows')
+          : t('triad.sheet.runsTitle', 'Runs')
   const sheetDescription =
-    sheet === 'config'
-      ? t('triad.sheet.configDescription', 'Triad roles, flow, and appearance')
-      : view === 'flow'
-        ? t('triad.sidebar.subtitle', 'Workflow templates and actions')
-        : t('triad.sheet.runsDescription', 'Run history and launcher')
+    sheet === 'companion'
+      ? t('triad.overview.workspaceLabel', 'Workspace')
+      : sheet === 'config'
+        ? t('triad.sheet.configDescription', 'Triad roles, flow, and appearance')
+        : view === 'flow'
+          ? t('triad.sidebar.subtitle', 'Workflow templates and actions')
+          : t('triad.sheet.runsDescription', 'Run history and launcher')
   const leftSidebar =
     view === 'flow' ? (
       <TriadWorkflowSidebar
@@ -207,6 +216,30 @@ export default function TriadStudioShell(): React.JSX.Element {
   const sidebarPane = <div className="flex w-[280px] shrink-0 flex-col">{leftSidebar}</div>
   const configDrawer = <TriadConfigDrawer detectedAgents={agents} />
   const configPane = <div className="flex w-[320px] shrink-0 flex-col">{configDrawer}</div>
+  const selectCompanion = (tab: TriadCompanionTab | null): void => {
+    setCompanionTab(tab)
+    setConfigOpen(false)
+    setSheet(tab === null || isWide ? null : 'companion')
+  }
+  const toggleConfig = (): void => {
+    setCompanionTab(null)
+    if (isWide) {
+      setConfigOpen((open) => !open)
+      return
+    }
+    setSheet('config')
+  }
+  const companionPanel =
+    companionTab === null ? null : (
+      <TriadCompanionPanel
+        tab={companionTab}
+        project={project}
+        activeNodeId={activeNodeId}
+        template={template}
+        onClose={() => selectCompanion(null)}
+        className={isWide ? undefined : 'w-full max-w-none border-l-0'}
+      />
+    )
   const discussProps = {
     selectedProject: project,
     detectedAgents: agents,
@@ -244,14 +277,18 @@ export default function TriadStudioShell(): React.JSX.Element {
         <p className="mt-1">{diagText}</p>
       </div>
     )
+  const sheetSide = sheet === 'config' || sheet === 'companion' ? 'right' : 'left'
   const narrowSheet = (
-    <SheetUI.Sheet open={sheet !== null} onOpenChange={(open) => setSheet(open ? sheet : null)}>
-      <SheetUI.SheetContent side={sheet === 'config' ? 'right' : 'left'} className={SHEET_CLASS}>
+    <SheetUI.Sheet
+      open={sheet !== null}
+      onOpenChange={(open) => (open ? setSheet(sheet) : selectCompanion(null))}
+    >
+      <SheetUI.SheetContent side={sheetSide} className={SHEET_CLASS}>
         <SheetUI.SheetHeader className="sr-only">
           <SheetUI.SheetTitle>{sheetTitle}</SheetUI.SheetTitle>
           <SheetUI.SheetDescription>{sheetDescription}</SheetUI.SheetDescription>
         </SheetUI.SheetHeader>
-        {sheet === 'config' ? configDrawer : leftSidebar}
+        {sheet === 'companion' ? companionPanel : sheet === 'config' ? configDrawer : leftSidebar}
       </SheetUI.SheetContent>
     </SheetUI.Sheet>
   )
@@ -304,6 +341,7 @@ export default function TriadStudioShell(): React.JSX.Element {
             onChangeTemplate={setTemplate}
             onSaveAsPlaybook={() => setDialog({ kind: 'saveAs', template })}
             projectId={project?.id}
+            onActiveNodeChange={setActiveNodeId}
           />
         </TabsContent>
         <TabsContent value="discuss" className="flex min-h-0 flex-col">
@@ -324,8 +362,9 @@ export default function TriadStudioShell(): React.JSX.Element {
         selectedProject={project}
         sidebarOpen={isWide ? sidebarOpen : sheet === 'runs'}
         onSelectProject={linkage.selectProject}
+        overviewMenu={<TriadOverviewMenu template={template} onSelectTab={selectCompanion} />}
         configOpen={isWide ? configOpen : sheet === 'config'}
-        onToggleConfig={() => (isWide ? setConfigOpen((open) => !open) : setSheet('config'))}
+        onToggleConfig={toggleConfig}
         onOpenRunSidebar={() => setSheet('runs')}
         onToggleSidebar={() => (isWide ? setSidebarOpen((open) => !open) : setSheet('runs'))}
         onOpenAddProjectRequest={linkage.openAddProjectRequest}
@@ -340,7 +379,7 @@ export default function TriadStudioShell(): React.JSX.Element {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {ready ? mainContent : statusNode}
         </div>
-        {ready && isWide && configOpen ? configPane : null}
+        {ready && isWide ? (companionPanel ?? (configOpen ? configPane : null)) : null}
       </div>
       {isWide ? null : narrowSheet}
       <TriadPlaybookDialog

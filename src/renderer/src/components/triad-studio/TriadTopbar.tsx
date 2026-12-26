@@ -29,6 +29,7 @@ export type TriadTopbarProps = {
   onOpenAddProjectRequest?: ((request: AddRepoDialogEntryRequest) => void) | undefined
   onNewTriadDiscuss?: (() => void) | undefined
   onNewOrcaChat?: (() => void) | undefined
+  overviewMenu?: React.ReactNode
 }
 
 export function TriadTopbar({
@@ -42,7 +43,8 @@ export function TriadTopbar({
   onToggleSidebar,
   onOpenAddProjectRequest,
   onNewTriadDiscuss,
-  onNewOrcaChat
+  onNewOrcaChat,
+  overviewMenu
 }: TriadTopbarProps): React.JSX.Element {
   const t = useTranslate()
   const projectActions =
@@ -107,6 +109,7 @@ export function TriadTopbar({
 
       <div className="right-sidebar-header-no-drag ml-auto flex shrink-0 items-center gap-2">
         <TriadQuotaRibbon className="hidden md:flex" />
+        {overviewMenu}
         <Button
           type="button"
           variant="ghost"

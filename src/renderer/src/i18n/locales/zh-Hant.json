@@ -36560,6 +36560,24 @@
       "viewDiscuss": "討論",
       "legacyRuns": "經典執行"
     },
+    "overview": {
+      "title": "概覽",
+      "review": "審查",
+      "files": "檔案",
+      "terminal": "終端",
+      "checks": "檢查",
+      "ports": "埠",
+      "subAgents": "子代理程式",
+      "artifacts": "產物",
+      "tasks": "任務輸出",
+      "noWorkspace": "目前專案沒有可用工作區。",
+      "noArtifacts": "暫無產物。",
+      "noTasks": "暫無任務輸出。",
+      "copyArtifact": "複製產物",
+      "copied": "已複製",
+      "closePanel": "關閉面板",
+      "workspaceLabel": "工作區"
+    },
     "sidebar": {
       "title": "工作流程",
       "subtitle": "工作流程範本與操作",

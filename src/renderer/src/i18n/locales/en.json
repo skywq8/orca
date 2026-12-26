@@ -36608,6 +36608,24 @@
       "viewDiscuss": "Discuss",
       "legacyRuns": "Classic runs"
     },
+    "overview": {
+      "title": "Overview",
+      "review": "Review",
+      "files": "Files",
+      "terminal": "Terminal",
+      "checks": "Checks",
+      "ports": "Ports",
+      "subAgents": "Sub-agents",
+      "artifacts": "Artifacts",
+      "tasks": "Task output",
+      "noWorkspace": "No workspace for the current project.",
+      "noArtifacts": "No artifacts yet.",
+      "noTasks": "No task output yet.",
+      "copyArtifact": "Copy artifact",
+      "copied": "Copied",
+      "closePanel": "Close panel",
+      "workspaceLabel": "Workspace"
+    },
     "sidebar": {
       "title": "Workflows",
       "subtitle": "Workflow templates and actions",

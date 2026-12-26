@@ -15,10 +15,11 @@ export type TriadWorkflowWorkbenchProps = {
   onChangeTemplate: (template: TriadDagTemplate) => void
   onSaveAsPlaybook?: () => void
   projectId?: string
+  onActiveNodeChange?: (nodeId: string | null) => void
 }
 
 export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): React.JSX.Element {
-  const { template, onChangeTemplate, onSaveAsPlaybook, projectId } = props
+  const { template, onChangeTemplate, onSaveAsPlaybook, projectId, onActiveNodeChange } = props
   const t = useTranslate()
   const wb = useTriadWorkflowWorkbench(props)
   const [inspectedNodeId, setInspectedNodeId] = useState<string | null>(null)
@@ -26,6 +27,9 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
   const pendingFlowGoal = useTriadDagRunStore((state) => state.pendingFlowGoal)
   const { autoRun, setRunGoal } = wb.run
   const { stopAuto, setAutoRun, setFeedback, setLastAutoRunDispatch } = wb.auto
+  useEffect(() => {
+    onActiveNodeChange?.(wb.view.activeNodeId)
+  }, [onActiveNodeChange, wb.view.activeNodeId])
   useEffect(() => {
     if (!pendingFlowGoal?.trim()) {
       return

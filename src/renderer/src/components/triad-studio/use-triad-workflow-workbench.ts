@@ -21,7 +21,10 @@ export function useTriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps) {
   const nodeWorktreeIds = useTriadPhase2Store((state) => state.nodeWorktreeIds)
   const dagStates = useTriadPhase2Store((state) => state.dagStates)
   type DagStates = typeof dagStates
-  const { saveTemplate, runDagStep, resetDagStates, hydrateDagRun } = useTriadPhase2Store.getState()
+  const saveTemplate = useTriadPhase2Store((state) => state.saveTemplate)
+  const runDagStep = useTriadPhase2Store((state) => state.runDagStep)
+  const resetDagStates = useTriadPhase2Store((state) => state.resetDagStates)
+  const hydrateDagRun = useTriadPhase2Store((state) => state.hydrateDagRun)
   const [mode, setMode] = useState<'run' | 'edit'>('run')
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null)
   const [shadeExpanded, setShadeExpanded] = useState(false)
