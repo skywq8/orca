@@ -23,8 +23,18 @@ import {
   type TriadLoopEdgeCondition
 } from '../../../../shared/triad-studio/triad-workflow-graph'
 import type { TriadRoleMap } from '../../../../shared/triad-studio/triad-types'
+import {
+  isAgentPermissionChoice,
+  isAgentSessionInteractionMode
+} from '../../../../shared/triad-studio/triad-project-binding'
+import type { AgentPermissionChoice } from '../../../../shared/triad-studio/triad-project-binding'
 import { mergeTriadDetectedAgents } from './triad-flow-mapper'
 import { TriadModelCatalogFields } from './TriadModelCatalogFields'
+import {
+  resolveTriadAgentId,
+  resolveTriadPermissionChoices,
+  TRIAD_DEFAULT_SELECT_VALUE
+} from './triad-model-catalog-options'
 
 type SelectOption = { value: string; label: string }
 type Options = readonly SelectOption[]
@@ -45,6 +55,17 @@ function conditionLabel(t: Translate, condition: TriadLoopEdgeCondition): string
     'on-failure': t('triad.flow.conditionOnFailure', 'On failure')
   }
   return labels[condition]
+}
+
+function permissionLabel(t: Translate, choice: AgentPermissionChoice): string {
+  const labels: Record<AgentPermissionChoice, string> = {
+    own: t('triad.permission.own', 'Agent’s own settings'),
+    ask: t('triad.permission.ask', 'Ask'),
+    'accept-edits': t('triad.permission.acceptEdits', 'Accept edits'),
+    auto: t('triad.permission.auto', 'Auto'),
+    'full-access': t('triad.permission.fullAccess', 'Full access')
+  }
+  return labels[choice]
 }
 
 function isCondition(value: string): value is TriadLoopEdgeCondition {
@@ -128,6 +149,8 @@ function TriadNodeInspectorBody(props: BodyProps): React.JSX.Element {
     ag: t('triad.dag.nodeAgent', 'Agent'),
     pk: t('triad.config.agentPick', 'Pick agent'),
     ef: t('triad.config.effort', 'Reasoning effort'),
+    pm: t('triad.inspector.permissionMode', 'Permission mode'),
+    im: t('triad.inspector.interactionMode', 'Interaction mode'),
     rt: t('triad.dag.retryOnce', 'Retry once'),
     gt: t('triad.dag.gateBefore', 'Wait for approval before running this node'),
     le: t('triad.inspector.loopEdges', 'Loop edges'),
@@ -151,6 +174,36 @@ function TriadNodeInspectorBody(props: BodyProps): React.JSX.Element {
     { value: 'isolated', label: t('triad.inspector.policyIsolated', 'Isolated worktree') },
     { value: 'shared', label: t('triad.inspector.policyShared', 'Shared worktree') }
   ]
+  const resolvedAgent = resolveTriadAgentId(node.agent, roles)
+  const supportedPermissions = resolveTriadPermissionChoices(resolvedAgent)
+  const permissionChoices =
+    node.permissionMode !== undefined && !supportedPermissions.includes(node.permissionMode)
+      ? [...supportedPermissions, node.permissionMode]
+      : supportedPermissions
+  const showPermission = permissionChoices.length > 0
+  const permissionOptions: SelectOption[] = [
+    {
+      value: TRIAD_DEFAULT_SELECT_VALUE,
+      label: t('triad.permission.inherit', 'Follow Orca default')
+    },
+    ...permissionChoices.map((choice) => ({
+      value: choice,
+      label: permissionLabel(t, choice)
+    }))
+  ]
+  const interactionOptions: SelectOption[] = [
+    { value: 'default', label: t('triad.interaction.default', 'Build') },
+    { value: 'plan', label: t('triad.interaction.plan', 'Plan (read-only)') }
+  ]
+  const permissionValue = node.permissionMode ?? TRIAD_DEFAULT_SELECT_VALUE
+  const interactionValue = node.interactionMode ?? 'default'
+  const setPermission = (value: string): void =>
+    patch({ permissionMode: isAgentPermissionChoice(value) ? value : undefined })
+  const setInteraction = (value: string): void => {
+    if (isAgentSessionInteractionMode(value)) {
+      patch({ interactionMode: value })
+    }
+  }
   const txt = (l: string, v: string, s: Setter) => <Txt l={l} v={v} d={busy} s={s} />
   const sel = (l: string, v: string, o: Options, s: Setter, p?: string) => (
     <Sel l={l} v={v} o={o} d={busy} s={s} p={p} />
@@ -229,6 +282,16 @@ function TriadNodeInspectorBody(props: BodyProps): React.JSX.Element {
             patch({ reasoningEffort: opt(reasoningEffort) })
           }
         />
+        {showPermission
+          ? sel(
+              L.pm,
+              permissionValue,
+              permissionOptions,
+              setPermission,
+              t('triad.permission.inherit', 'Follow Orca default')
+            )
+          : null}
+        {sel(L.im, interactionValue, interactionOptions, setInteraction)}
         {sel(t('triad.arena.worktree', 'Worktree'), policy, policies, setPol)}
         <div className="space-y-1">
           <div className="text-2xs font-medium text-triad-text-2">

@@ -109,6 +109,7 @@ export type TriadFlowCanvasProps = {
   durationsMs?: Readonly<Record<string, number>>
   onChangeTemplate: (template: TriadDagTemplate) => void
   onSelectNode: (nodeId: string | null) => void
+  onInspectNode?: (nodeId: string) => void
   onApproveGate?: (nodeId: string) => void
   onRequestRework?: (nodeId: string) => void
 }
@@ -135,7 +136,7 @@ export function TriadFlowCanvas(props: TriadFlowCanvasProps): React.JSX.Element 
 
 function TriadFlowCanvasInner(props: TriadFlowCanvasProps): React.JSX.Element {
   const { template, selectedNodeId, busy, loopCounts, durationsMs } = props
-  const { onChangeTemplate, onSelectNode, onApproveGate, onRequestRework } = props
+  const { onChangeTemplate, onSelectNode, onInspectNode, onApproveGate, onRequestRework } = props
   const t = useTranslate()
   const { fitView } = useReactFlow()
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
@@ -189,8 +190,8 @@ function TriadFlowCanvasInner(props: TriadFlowCanvasProps): React.JSX.Element {
     [graph.nodes, selectedNodeId]
   )
   const nodeActions = useMemo(
-    () => ({ busy, onApproveGate, onRequestRework }),
-    [busy, onApproveGate, onRequestRework]
+    () => ({ busy, onApproveGate, onRequestRework, onInspectNode }),
+    [busy, onApproveGate, onRequestRework, onInspectNode]
   )
   const copies = presetCopy(t)
   const label = t('triad.flow.templateSelect', 'Workflow template')
@@ -299,7 +300,8 @@ function TriadFlowCanvasInner(props: TriadFlowCanvasProps): React.JSX.Element {
       return
     }
     commitTemplate(next)
-    pickNode(added.id)
+    setEditingLoopId(null)
+    onInspectNode?.(added.id)
     requestFit()
   }
 
@@ -307,7 +309,7 @@ function TriadFlowCanvasInner(props: TriadFlowCanvasProps): React.JSX.Element {
     const picked = options.find((option) => option.id === templateId)
     if (picked !== undefined && picked.id !== template.id) {
       commitTemplate(picked)
-      pickNode(picked.nodes[0]?.id ?? null)
+      pickNode(null)
       requestFit()
     }
   }

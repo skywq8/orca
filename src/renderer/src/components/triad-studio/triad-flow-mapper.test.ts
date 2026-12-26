@@ -168,6 +168,51 @@ describe('buildTriadFlowNodesAndEdges', () => {
     ])
   })
 
+  it('projects node permission and interaction modes for badges', () => {
+    const graph = buildTriadFlowNodesAndEdges(
+      template([
+        node('build', { permissionMode: 'full-access', interactionMode: 'plan' }),
+        node('review')
+      ])
+    )
+    expect(graph.nodes[0]?.data).toMatchObject({
+      permissionMode: 'full-access',
+      interactionMode: 'plan'
+    })
+    expect(graph.nodes[1]?.data.permissionMode).toBeUndefined()
+    expect(graph.nodes[1]?.data.interactionMode).toBeUndefined()
+  })
+
+  it('marks only active loop edges as animated', () => {
+    const graph = buildTriadFlowNodesAndEdges(
+      template(
+        [node('plan'), node('build', { dependsOn: ['plan'] })],
+        [
+          {
+            id: 'active',
+            fromNodeId: 'build',
+            toNodeId: 'plan',
+            condition: 'on-reject',
+            maxIterations: 2
+          },
+          {
+            id: 'idle',
+            fromNodeId: 'build',
+            toNodeId: 'plan',
+            condition: 'manual',
+            maxIterations: 2
+          }
+        ]
+      ),
+      { loopCounts: { active: 1 } }
+    )
+    const active = graph.edges.find((edge) => edge.id === 'loop-active')
+    const idle = graph.edges.find((edge) => edge.id === 'loop-idle')
+    expect(active).toMatchObject({ animated: true, data: { active: true, count: 1 } })
+    expect(idle).toMatchObject({ data: { active: false, count: 0 } })
+    expect(idle?.animated).toBeUndefined()
+  })
+
   it('animates running forward edges, highlights completed ones, and projects extended node fields', () => {
     const graph = buildTriadFlowNodesAndEdges(
       template([

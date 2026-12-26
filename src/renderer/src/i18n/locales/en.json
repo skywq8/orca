@@ -36711,7 +36711,10 @@
       "applyRecommended": "Use recommended roles",
       "resetDefaults": "Reset to defaults",
       "save": "Save configuration",
-      "saveAndConfirm": "Save and confirm"
+      "saveAndConfirm": "Save and confirm",
+      "agentDefault": "Agent default",
+      "customValue": "Custom value",
+      "useCatalogOptions": "Use catalog options"
     },
     "flow": {
       "semiAuto": "Semi auto",
@@ -36727,7 +36730,8 @@
       "worktreeIsolated": "Isolated",
       "worktreeShared": "Shared",
       "approveGate": "Approve gate",
-      "requestRework": "Request rework"
+      "requestRework": "Request rework",
+      "nodeSettings": "Node settings"
     },
     "autoLoop": {
       "label": "Auto-loop",
@@ -36903,7 +36907,9 @@
       "noLoopEdges": "No loop edges yet.",
       "requestRework": "Request manual rework",
       "title": "Node inspector",
-      "description": "Inspect and edit the selected workflow node."
+      "description": "Inspect and edit the selected workflow node.",
+      "permissionMode": "Permission mode",
+      "interactionMode": "Interaction mode"
     },
     "shade": {
       "title": "Team live session",
@@ -36919,7 +36925,8 @@
       "compact": "Compact",
       "large": "Large",
       "resize": "Resize live session",
-      "livePreview": "Live output preview"
+      "livePreview": "Live output preview",
+      "configureNode": "Configure node"
     },
     "playbook": {
       "close": "Close",
@@ -36985,6 +36992,19 @@
       "errorInvalidProject": "Project id is required.",
       "errorProjectIdTooLong": "Project ids must be at most {{max}} characters.",
       "errorTooManyProjects": "A playbook can be bound to at most {{max}} projects."
+    },
+    "interaction": {
+      "default": "Build",
+      "plan": "Plan (read-only)",
+      "planBadge": "Plan"
+    },
+    "permission": {
+      "inherit": "Follow Orca default",
+      "own": "Agent’s own settings",
+      "ask": "Ask",
+      "acceptEdits": "Accept edits",
+      "auto": "Auto",
+      "fullAccess": "Full access"
     }
   },
   "agentHooks": {

@@ -46,7 +46,7 @@ export type TriadFlowNodeData = {
   diffSummary?: TriadWorktreeDiffSummary
   sessionId?: string
   loopCount: number
-}
+} & Pick<TriadDagNode, 'permissionMode' | 'interactionMode'>
 
 export type TriadFlowProjection = {
   states?: readonly TriadDagNodeRuntimePayload[]
@@ -84,20 +84,18 @@ export function computeTriadAutoLayoutPositions(template: TriadDagTemplate): Tri
   return { ...template, nodes }
 }
 
-function hasDependencyPath(nodes: readonly TriadDagNode[], from: string, to: string): boolean {
-  const pending = [from]
-  const seen = new Set<string>()
-  while (pending.length > 0) {
-    const id = pending.pop()
-    if (id !== undefined && !seen.has(id)) {
-      seen.add(id)
-      if (id === to) {
-        return true
-      }
-      pending.push(...(nodes.find((node) => node.id === id)?.dependsOn ?? []))
-    }
+function hasDependencyPath(
+  nodes: readonly TriadDagNode[],
+  from: string,
+  to: string,
+  seen = new Set<string>()
+): boolean {
+  if (from === to || seen.has(from)) {
+    return from === to
   }
-  return false
+  seen.add(from)
+  const node = nodes.find((item) => item.id === from)
+  return (node?.dependsOn ?? []).some((dep) => hasDependencyPath(nodes, dep, to, seen))
 }
 
 export function resolveTriadNodeAgentLabel(
@@ -139,6 +137,8 @@ export function buildTriadFlowNodesAndEdges(
         reasoningEffort: node.reasoningEffort,
         durationMs: projection.durationsMs?.[node.id],
         worktreePolicy: node.worktreePolicy,
+        permissionMode: node.permissionMode,
+        interactionMode: node.interactionMode,
         status: state?.status ?? 'pending',
         attemptCount: state?.attemptCount ?? 0,
         summary: projection.summaries?.[node.id],
@@ -189,6 +189,7 @@ export function buildTriadFlowNodesAndEdges(
       source: from,
       target: to,
       type: TRIAD_FLOW_LOOP_EDGE_TYPE,
+      ...(count > 0 ? { animated: true } : {}),
       data: {
         loopEdgeId: edge.id,
         condition: edge.condition,
@@ -255,10 +256,9 @@ export function connectTriadFlowNodes(
     if (loops.some((edge) => edge.fromNodeId === source && edge.toNodeId === target)) {
       return { template, kind: 'noop' }
     }
-    const base = `rework-${source}-${target}`
-    let loopEdgeId = base
+    let loopEdgeId = `rework-${source}-${target}`
     for (let suffix = 2; loops.some((edge) => edge.id === loopEdgeId); suffix += 1) {
-      loopEdgeId = `${base}-${suffix}`
+      loopEdgeId = `rework-${source}-${target}-${suffix}`
     }
     const added: TriadDagLoopEdge = {
       id: loopEdgeId,
@@ -289,10 +289,8 @@ export function removeTriadFlowElements(
   })
   const loops = template.loopEdges ?? []
   const loopEdges = loops.filter(
-    (edge) =>
-      !goneEdges.has(`loop-${edge.id}`) &&
-      !goneNodes.has(edge.fromNodeId) &&
-      !goneNodes.has(edge.toNodeId)
+    ({ id, fromNodeId, toNodeId }) =>
+      !goneEdges.has(`loop-${id}`) && !goneNodes.has(fromNodeId) && !goneNodes.has(toNodeId)
   )
   const unchanged =
     kept.length === template.nodes.length &&

@@ -2,7 +2,6 @@ import { RefreshCw, Save, Sparkles, Undo2 } from 'lucide-react'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
   Select,
@@ -26,6 +25,7 @@ import type {
   TriadRoleAssignment,
   TriadRoleMap
 } from '../../../../shared/triad-studio/triad-types'
+import { TriadModelCatalogFields } from './TriadModelCatalogFields'
 
 const ROLE_ORDER: readonly TriadRole[] = ['coordinator', 'executor', 'advisor']
 const NOTICE_CLASS =
@@ -60,10 +60,6 @@ function TriadRoleCard(props: RoleCardProps): React.JSX.Element {
       : agents
   const setEnabled = (checked: boolean): void => onChange(role, { enabled: checked })
   const setAgent = (value: string): void => onChange(role, { agent: value })
-  const setModel = (event: React.ChangeEvent<HTMLInputElement>): void =>
-    onChange(role, { model: event.target.value })
-  const setEffort = (event: React.ChangeEvent<HTMLInputElement>): void =>
-    onChange(role, { reasoningEffort: event.target.value })
   return (
     <div className="space-y-2 rounded-md border border-triad-border bg-triad-panel-field p-2.5">
       <div className="flex items-center justify-between gap-2">
@@ -82,24 +78,21 @@ function TriadRoleCard(props: RoleCardProps): React.JSX.Element {
           ))}
         </SelectContent>
       </Select>
-      <Input
-        value={assignment.model ?? ''}
+      <TriadModelCatalogFields
+        agent={assignment.agent}
+        model={assignment.model ?? ''}
+        reasoningEffort={assignment.reasoningEffort ?? ''}
         disabled={disabled}
-        onChange={setModel}
-        aria-label={t('triad.config.model', 'Model')}
-        placeholder={t('triad.config.model', 'Model')}
-      />
-      <Input
-        value={assignment.reasoningEffort ?? ''}
-        disabled={disabled}
-        onChange={setEffort}
-        aria-label={t('triad.config.effort', 'Reasoning effort')}
-        placeholder={t('triad.config.effort', 'Reasoning effort')}
+        onModelChange={(model) => onChange(role, { model: model.length > 0 ? model : undefined })}
+        onReasoningEffortChange={(reasoningEffort) =>
+          onChange(role, {
+            reasoningEffort: reasoningEffort.length > 0 ? reasoningEffort : undefined
+          })
+        }
       />
     </div>
   )
 }
-
 export type TriadConfigDrawerProps = { detectedAgents: readonly string[] }
 
 export function TriadConfigDrawer({ detectedAgents }: TriadConfigDrawerProps): React.JSX.Element {

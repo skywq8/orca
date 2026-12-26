@@ -36680,7 +36680,10 @@
       "applyRecommended": "使用推荐角色",
       "resetDefaults": "恢复默认值",
       "save": "保存配置",
-      "saveAndConfirm": "保存并确认"
+      "saveAndConfirm": "保存并确认",
+      "agentDefault": "智能体默认",
+      "customValue": "自定义值",
+      "useCatalogOptions": "使用目录选项"
     },
     "flow": {
       "semiAuto": "半自动",
@@ -36696,7 +36699,8 @@
       "worktreeIsolated": "隔离",
       "worktreeShared": "共享",
       "approveGate": "批准门禁",
-      "requestRework": "请求返工"
+      "requestRework": "请求返工",
+      "nodeSettings": "节点设置"
     },
     "autoLoop": {
       "label": "自动回环",
@@ -36872,7 +36876,9 @@
       "noLoopEdges": "暂无循环边。",
       "requestRework": "请求手动返工",
       "title": "节点检查器",
-      "description": "检查并编辑所选工作流节点。"
+      "description": "检查并编辑所选工作流节点。",
+      "permissionMode": "权限模式",
+      "interactionMode": "交互模式"
     },
     "shade": {
       "title": "团队实时会话",
@@ -36888,7 +36894,8 @@
       "compact": "紧凑",
       "large": "大尺寸",
       "resize": "调整实时会话高度",
-      "livePreview": "实时输出预览"
+      "livePreview": "实时输出预览",
+      "configureNode": "配置节点"
     },
     "playbook": {
       "close": "关闭",
@@ -36954,6 +36961,19 @@
       "errorInvalidProject": "项目 ID 不能为空。",
       "errorProjectIdTooLong": "项目 ID 最多 {{max}} 个字符。",
       "errorTooManyProjects": "一个编排组最多可绑定 {{max}} 个项目。"
+    },
+    "interaction": {
+      "default": "构建",
+      "plan": "规划（只读）",
+      "planBadge": "规划"
+    },
+    "permission": {
+      "inherit": "跟随 Orca 默认设置",
+      "own": "智能体自己的设置",
+      "ask": "请求批准",
+      "acceptEdits": "接受编辑",
+      "auto": "自动批准",
+      "fullAccess": "完全访问"
     }
   },
   "agentHooks": {

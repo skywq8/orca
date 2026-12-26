@@ -1,5 +1,5 @@
 import { Handle, Position } from '@xyflow/react'
-import { AlertTriangle, Check, RotateCcw, Undo2 } from 'lucide-react'
+import { AlertTriangle, Check, RotateCcw, Settings2, Undo2 } from 'lucide-react'
 import { createContext, useContext } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -40,6 +40,7 @@ export type TriadFlowNodeActions = {
   busy?: boolean
   onApproveGate?: (nodeId: string) => void
   onRequestRework?: (nodeId: string) => void
+  onInspectNode?: (nodeId: string) => void
 }
 
 export const TriadFlowNodeActionsContext = createContext<TriadFlowNodeActions>({})
@@ -76,6 +77,20 @@ function worktreeLabel(t: Translate, policy: TriadFlowNodeData['worktreePolicy']
     : policy === 'isolated'
       ? t('triad.flow.worktreeIsolated', 'Isolated')
       : ''
+}
+
+function permissionBadgeLabel(
+  t: Translate,
+  mode: NonNullable<TriadFlowNodeData['permissionMode']>
+): string {
+  const labels: Record<NonNullable<TriadFlowNodeData['permissionMode']>, string> = {
+    own: t('triad.permission.own', 'Agent’s own settings'),
+    ask: t('triad.permission.ask', 'Ask'),
+    'accept-edits': t('triad.permission.acceptEdits', 'Accept edits'),
+    auto: t('triad.permission.auto', 'Auto'),
+    'full-access': t('triad.permission.fullAccess', 'Full access')
+  }
+  return labels[mode]
 }
 
 export type TriadDiffBadgeProps = {
@@ -154,6 +169,21 @@ export function TriadStatusNode({ id, data, selected }: TriadStatusNodeProps): R
         {data.diffSummary?.available === true && data.diffSummary.fileCount > 0 ? (
           <TriadDiffBadge diffSummary={data.diffSummary} />
         ) : null}
+        <span className="orca-triad-flow-nodrag orca-triad-flow-nopan ml-auto inline-flex shrink-0">
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={t('triad.flow.nodeSettings', 'Node settings')}
+            title={t('triad.flow.nodeSettings', 'Node settings')}
+            onClick={(event) => {
+              event.stopPropagation()
+              actions.onInspectNode?.(id)
+            }}
+          >
+            <Settings2 aria-hidden="true" />
+          </Button>
+        </span>
       </div>
       {roleLine.length > 0 || data.agentHealth === 'missing' ? (
         <div className={ROLE_CLASS}>
@@ -164,6 +194,16 @@ export function TriadStatusNode({ id, data, selected }: TriadStatusNodeProps): R
               {healthLabel}
             </span>
           ) : null}
+        </div>
+      ) : null}
+      {data.interactionMode === 'plan' || data.permissionMode !== undefined ? (
+        <div className="mt-1 flex flex-wrap items-center gap-1">
+          {data.interactionMode === 'plan' ? (
+            <Badge variant="compactOutline">{t('triad.interaction.planBadge', 'Plan')}</Badge>
+          ) : null}
+          {data.permissionMode === undefined ? null : (
+            <Badge variant="compactOutline">{permissionBadgeLabel(t, data.permissionMode)}</Badge>
+          )}
         </div>
       ) : null}
       {meta.length > 0 ? <div className={META_CLASS}>{meta}</div> : null}

@@ -36663,7 +36663,10 @@
       "applyRecommended": "使用建議角色",
       "resetDefaults": "還原預設值",
       "save": "儲存設定",
-      "saveAndConfirm": "儲存並確認"
+      "saveAndConfirm": "儲存並確認",
+      "agentDefault": "代理程式預設值",
+      "customValue": "自訂值",
+      "useCatalogOptions": "使用目錄選項"
     },
     "flow": {
       "semiAuto": "半自動",
@@ -36679,7 +36682,8 @@
       "worktreeIsolated": "隔離",
       "worktreeShared": "共用",
       "approveGate": "核准門禁",
-      "requestRework": "請求重工"
+      "requestRework": "請求重工",
+      "nodeSettings": "節點設定"
     },
     "autoLoop": {
       "label": "自動迴圈",
@@ -36855,7 +36859,9 @@
       "noLoopEdges": "尚無迴圈邊。",
       "requestRework": "請求手動重工",
       "title": "節點檢查器",
-      "description": "檢查並編輯所選工作流程節點。"
+      "description": "檢查並編輯所選工作流程節點。",
+      "permissionMode": "權限模式",
+      "interactionMode": "互動模式"
     },
     "shade": {
       "title": "團隊即時會話",
@@ -36871,7 +36877,8 @@
       "compact": "精簡",
       "large": "大尺寸",
       "resize": "調整即時會話高度",
-      "livePreview": "即時輸出預覽"
+      "livePreview": "即時輸出預覽",
+      "configureNode": "設定節點"
     },
     "playbook": {
       "close": "關閉",
@@ -36937,6 +36944,19 @@
       "errorInvalidProject": "專案 ID 為必填項。",
       "errorProjectIdTooLong": "專案 ID 最多 {{max}} 個字元。",
       "errorTooManyProjects": "一個編排組最多可綁定 {{max}} 個專案。"
+    },
+    "interaction": {
+      "default": "建置",
+      "plan": "計畫（唯讀）",
+      "planBadge": "計畫"
+    },
+    "permission": {
+      "inherit": "跟隨 Orca 預設設定",
+      "own": "代理程式自身的設定",
+      "ask": "請求核准",
+      "acceptEdits": "接受編輯",
+      "auto": "自動核准",
+      "fullAccess": "完整存取權"
     }
   },
   "agentHooks": {
