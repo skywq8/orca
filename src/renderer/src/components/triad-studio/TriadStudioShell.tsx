@@ -165,19 +165,19 @@ export default function TriadStudioShell(): React.JSX.Element {
       ? t('triad.overview.title', 'Overview')
       : sheet === 'config'
         ? t('triad.sheet.configTitle', 'Configuration')
-        : view === 'flow'
-          ? t('triad.sidebar.title', 'Workflows')
-          : t('triad.sheet.runsTitle', 'Runs')
+        : view === 'runs'
+          ? t('triad.sheet.runsTitle', 'Runs')
+          : t('triad.sidebar.title', 'Workflows')
   const sheetDescription =
     sheet === 'companion'
       ? t('triad.overview.workspaceLabel', 'Workspace')
       : sheet === 'config'
         ? t('triad.sheet.configDescription', 'Triad roles, flow, and appearance')
-        : view === 'flow'
-          ? t('triad.sidebar.subtitle', 'Workflow templates and actions')
-          : t('triad.sheet.runsDescription', 'Run history and launcher')
+        : view === 'runs'
+          ? t('triad.sheet.runsDescription', 'Run history and launcher')
+          : t('triad.sidebar.subtitle', 'Workflow templates and actions')
   const leftSidebar =
-    view === 'flow' ? (
+    view !== 'runs' ? (
       <TriadWorkflowSidebar
         template={template}
         detectedAgents={agents}

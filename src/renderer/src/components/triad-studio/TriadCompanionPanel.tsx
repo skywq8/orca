@@ -128,14 +128,10 @@ export function TriadCompanionPanel({
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-triad-text-1">
           {title}
         </span>
-        <Badge
-          variant="compactOutline"
-          className="max-w-[180px] shrink"
-          title={workspaceKey ?? undefined}
-        >
-          {workspaceKey === null
-            ? t('triad.overview.workspaceLabel', 'Workspace')
-            : `${t('triad.overview.workspaceLabel', 'Workspace')}: ${workspaceKey}`}
+        <Badge variant="compactOutline" className="max-w-[160px] min-w-0 shrink overflow-hidden">
+          <span className="truncate" title={workspaceKey ?? undefined}>
+            {project?.label ?? workspaceKey ?? t('triad.overview.workspaceLabel', 'Workspace')}
+          </span>
         </Badge>
         <Button
           type="button"

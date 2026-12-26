@@ -10,7 +10,7 @@ import {
 import type { Connection, Edge, NodeChangeset } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { LayoutGrid, Plus } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { useTranslate } from '@/i18n/use-translate'
@@ -93,17 +93,30 @@ function TriadFlowCanvasInner(props: TriadFlowCanvasProps): React.JSX.Element {
   const t = useTranslate()
   const { fitView } = useReactFlow()
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const containerRef = useRef<HTMLDivElement | null>(null)
   const [editingLoopId, setEditingLoopId] = useState<string | null>(null)
   const [fitTick, setFitTick] = useState(0)
+  useEffect(() => {
+    const el = containerRef.current
+    if (el === null || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const observer = new ResizeObserver(() => setFitTick((tick) => tick + 1))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
   useEffect(() => {
     if (fitTick === 0) {
       return
     }
     const frameId = requestAnimationFrame(() => {
-      void fitView({ duration: reducedMotion ? 0 : 260, padding: FIT_PADDING })
+      void fitView({ duration: reducedMotion ? 0 : 180, padding: FIT_PADDING })
     })
     return () => cancelAnimationFrame(frameId)
   }, [fitTick, fitView, reducedMotion])
+  useEffect(() => {
+    setFitTick((tick) => tick + 1)
+  }, [template.id, template.nodes.length])
   const dagStates = useTriadPhase2Store((state) => state.dagStates)
   const nodeSummaries = useTriadPhase2Store((state) => state.nodeSummaries)
   const nodeWorktreeIds = useTriadPhase2Store((state) => state.nodeWorktreeIds)
@@ -269,7 +282,10 @@ function TriadFlowCanvasInner(props: TriadFlowCanvasProps): React.JSX.Element {
           onClose={() => setEditingLoopId(null)}
         />
       )}
-      <div className="min-h-[260px] w-full flex-1 overflow-hidden rounded-lg border border-triad-border bg-triad-bg">
+      <div
+        ref={containerRef}
+        className="min-h-[260px] w-full flex-1 overflow-hidden rounded-lg border border-triad-border bg-triad-bg"
+      >
         <TriadLoopEdgeSelectContext value={selectLoop}>
           <TriadFlowNodeActionsContext value={nodeActions}>
             <ReactFlow<TriadFlowNode, Edge>
