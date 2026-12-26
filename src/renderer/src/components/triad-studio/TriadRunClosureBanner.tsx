@@ -65,7 +65,7 @@ export function TriadRunClosureBanner(props: TriadRunClosureBannerProps): React.
     added: summary.totalAdded,
     removed: summary.totalRemoved
   })
-  const targets =
+  const reviewActions =
     summary.changedWorktrees.length > 0
       ? summary.changedWorktrees.map((item) => ({
           worktreeId: item.worktreeId,
@@ -99,14 +99,14 @@ export function TriadRunClosureBanner(props: TriadRunClosureBannerProps): React.
           <p className={MUTED}>{`${completedText} · ${statsText}`}</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          {targets.map((target) => (
+          {reviewActions.map((action) => (
             <Button
-              key={target.worktreeId}
+              key={action.worktreeId}
               type="button"
               size="xs"
-              onClick={() => void openTarget(target.worktreeId)}
+              onClick={() => void openTarget(action.worktreeId)}
             >
-              {target.label}
+              {action.label}
             </Button>
           ))}
           <Button

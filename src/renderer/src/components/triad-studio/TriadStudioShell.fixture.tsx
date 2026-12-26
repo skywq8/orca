@@ -319,7 +319,7 @@ export const readyEmptyFolder = defineFixture({
   store: FOLDER_STORE,
   setup: () => boot({ snapshot: makeSnapshot({ seq: 2 }) }),
   interact: async () => {
-    clickFirst('main [data-slot="tabs-list"] > [data-slot="tabs-trigger"]:last-child')
+    clickFirst('button[data-triad-legacy-runs-toggle]')
     await settle()
     clickFirst('aside [data-slot="tabs-list"] [data-slot="tabs-trigger"]:last-child')
     await settle()
@@ -339,7 +339,7 @@ export const pipelineAwaitingGate = defineFixture({
       })
     }),
   interact: async () => {
-    clickFirst('main [data-slot="tabs-list"] > [data-slot="tabs-trigger"]:last-child')
+    clickFirst('button[data-triad-legacy-runs-toggle]')
     await settle()
   },
   render: () => <ShellFrame />
@@ -357,7 +357,7 @@ export const arenaWithSecurityDialog = defineFixture({
       })
     }),
   interact: async () => {
-    clickFirst('main [data-slot="tabs-list"] > [data-slot="tabs-trigger"]:last-child')
+    clickFirst('button[data-triad-legacy-runs-toggle]')
     await settle()
     clickFirst('button[data-variant="destructive"]')
     await settle()

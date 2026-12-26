@@ -259,11 +259,21 @@ export default function TriadStudioShell(): React.JSX.Element {
     <main className={`${MAIN_CLASS} ${view === 'flow' ? 'min-w-0' : 'max-w-5xl'}`}>
       {diagNode}
       <Tabs value={view} onValueChange={setView} className="min-h-0 flex-1">
-        <TabsList className="shrink-0">
-          <TabsTrigger value="flow">{t('triad.shell.viewFlow', 'Flow')}</TabsTrigger>
-          <TabsTrigger value="discuss">{t('triad.shell.viewDiscuss', 'Discuss')}</TabsTrigger>
-          <TabsTrigger value="runs">{t('triad.shell.viewRuns', 'Runs')}</TabsTrigger>
-        </TabsList>
+        <div className="flex shrink-0 items-center justify-between gap-2">
+          <TabsList className="shrink-0">
+            <TabsTrigger value="flow">{t('triad.shell.viewFlow', 'Flow')}</TabsTrigger>
+            <TabsTrigger value="discuss">{t('triad.shell.viewDiscuss', 'Discuss')}</TabsTrigger>
+          </TabsList>
+          <Button
+            size="xs"
+            variant="outline"
+            aria-pressed={view === 'runs'}
+            data-triad-legacy-runs-toggle=""
+            onClick={() => setView(view === 'runs' ? 'flow' : 'runs')}
+          >
+            {t('triad.shell.legacyRuns', 'Classic runs')}
+          </Button>
+        </div>
         <TabsContent value="flow" className="flex min-h-0 flex-col">
           {linkage.showBootstrapBar && project !== null ? (
             <TriadProjectBootstrapBar

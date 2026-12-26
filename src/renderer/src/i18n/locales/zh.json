@@ -36573,9 +36573,9 @@
       "retry": "重试",
       "configDiagnosticsTitle": "Triad 配置需要处理",
       "configLoadFailed": "无法加载已保存的 Triad 配置；在文件修复之前，保存功能已被禁用。",
-      "viewRuns": "运行",
       "viewFlow": "流程",
-      "viewDiscuss": "讨论"
+      "viewDiscuss": "讨论",
+      "legacyRuns": "经典运行"
     },
     "sidebar": {
       "title": "工作流",
@@ -36601,6 +36601,8 @@
       "goalPlaceholder": "描述下一步运行的目标",
       "runStep": "运行步骤",
       "runTeam": "一键运行整队",
+      "editFlow": "编辑流程",
+      "doneEditing": "完成编辑",
       "save": "保存",
       "saved": "工作流已保存。",
       "reset": "重置",
@@ -36705,7 +36707,6 @@
       "conditionOnFailure": "失败时",
       "loopCount": "循环迭代",
       "worktree": "工作树",
-      "templateSelect": "工作流模板",
       "autoLayout": "自动排版",
       "closeLoopEditor": "关闭循环编辑",
       "worktreeIsolated": "隔离",

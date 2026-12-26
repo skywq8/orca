@@ -36604,9 +36604,9 @@
       "retry": "Retry",
       "configDiagnosticsTitle": "Triad config needs attention",
       "configLoadFailed": "The saved Triad config could not be loaded; saving is disabled until the file is fixed.",
-      "viewRuns": "Runs",
       "viewFlow": "Flow",
-      "viewDiscuss": "Discuss"
+      "viewDiscuss": "Discuss",
+      "legacyRuns": "Classic runs"
     },
     "sidebar": {
       "title": "Workflows",
@@ -36632,6 +36632,8 @@
       "goalPlaceholder": "Describe the goal for the next run step",
       "runStep": "Run step",
       "runTeam": "Run team",
+      "editFlow": "Edit flow",
+      "doneEditing": "Done editing",
       "save": "Save",
       "saved": "Workflow saved.",
       "reset": "Reset",
@@ -36736,7 +36738,6 @@
       "conditionOnFailure": "On failure",
       "loopCount": "Loop iterations",
       "worktree": "Worktree",
-      "templateSelect": "Workflow template",
       "autoLayout": "Auto layout",
       "closeLoopEditor": "Close loop editor",
       "worktreeIsolated": "Isolated",

@@ -36556,9 +36556,9 @@
       "retry": "重試",
       "configDiagnosticsTitle": "Triad 設定需要處理",
       "configLoadFailed": "無法載入已儲存的 Triad 設定；在檔案修復之前，儲存功能已停用。",
-      "viewRuns": "執行",
       "viewFlow": "流程",
-      "viewDiscuss": "討論"
+      "viewDiscuss": "討論",
+      "legacyRuns": "經典執行"
     },
     "sidebar": {
       "title": "工作流程",
@@ -36584,6 +36584,8 @@
       "goalPlaceholder": "描述下一步執行的目標",
       "runStep": "執行步驟",
       "runTeam": "一鍵執行整隊",
+      "editFlow": "編輯流程",
+      "doneEditing": "完成編輯",
       "save": "儲存",
       "saved": "工作流程已儲存。",
       "reset": "重設",
@@ -36688,7 +36690,6 @@
       "conditionOnFailure": "失敗時",
       "loopCount": "迴圈迭代",
       "worktree": "工作樹",
-      "templateSelect": "工作流程範本",
       "autoLayout": "自動排版",
       "closeLoopEditor": "關閉迴圈編輯",
       "worktreeIsolated": "隔離",

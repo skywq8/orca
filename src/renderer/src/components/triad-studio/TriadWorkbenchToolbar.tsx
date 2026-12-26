@@ -52,6 +52,8 @@ export type TriadWorkbenchToolbarProps = {
   canReset: boolean
   onReset: () => void
   onOpenHistory: () => void
+  mode?: 'run' | 'edit'
+  onModeChange?: (mode: 'run' | 'edit') => void
   reworkNodeId: string | null
   onConfirmRework: (note: string) => void
   onCancelRework: () => void
@@ -60,6 +62,8 @@ export type TriadWorkbenchToolbarProps = {
 
 export function TriadWorkbenchToolbar(props: TriadWorkbenchToolbarProps): React.JSX.Element {
   const t = useTranslate()
+  const edit = (props.mode ?? 'run') === 'edit'
+  const toggleMode = (): void => props.onModeChange?.(edit ? 'run' : 'edit')
   const reworkInputRef = useRef<HTMLInputElement>(null)
   const states = useTriadPhase2Store((state) => state.dagStates)
   const dagPaused = useTriadPhase2Store((state) => state.dagPaused)
@@ -115,29 +119,43 @@ export function TriadWorkbenchToolbar(props: TriadWorkbenchToolbarProps): React.
             ? t('triad.dag.pauseAutoRun', 'Pause')
             : t('triad.workbench.runTeam', 'Run team')}
         </Button>
-        <Button size="sm" variant="outline" disabled={props.busy} onClick={props.onRunStep}>
-          {t('triad.workbench.runStep', 'Run step')}
-        </Button>
-        <TriadAutoLoopPolicySelect value={props.loopPolicy} onChange={props.onLoopPolicyChange} />
-        {missingCli > 0 ? <span className="text-2xs text-triad-ember">{cliWarn}</span> : null}
-        <Button size="sm" variant="outline" disabled={props.busy} onClick={props.onSave}>
-          {t('triad.workbench.save', 'Save')}
-        </Button>
-        {props.onSaveAsPlaybook === undefined ? null : (
-          <Button size="sm" variant="outline" onClick={props.onSaveAsPlaybook}>
-            {t('triad.workbench.saveAsPlaybook', 'Save as playbook')}
-          </Button>
-        )}
-        <Button size="sm" variant="ghost" disabled={!props.canReset} onClick={props.onReset}>
-          {t('triad.workbench.reset', 'Reset')}
-        </Button>
-        <Button size="sm" variant="outline" disabled={props.busy} onClick={addNode}>
-          {t('triad.workbench.addNode', 'Add node')}
+        <Button
+          size="sm"
+          variant="outline"
+          aria-pressed={edit}
+          data-triad-compose-toggle=""
+          onClick={toggleMode}
+        >
+          {edit
+            ? t('triad.workbench.doneEditing', 'Done editing')
+            : t('triad.workbench.editFlow', 'Edit flow')}
         </Button>
         <Button size="sm" variant="outline" disabled={props.busy} onClick={props.onOpenHistory}>
           {t('triad.runHistory.open', 'Run history')}
         </Button>
       </div>
+      {edit ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" disabled={props.busy} onClick={props.onRunStep}>
+            {t('triad.workbench.runStep', 'Run step')}
+          </Button>
+          <TriadAutoLoopPolicySelect value={props.loopPolicy} onChange={props.onLoopPolicyChange} />
+          <Button size="sm" variant="outline" disabled={props.busy} onClick={props.onSave}>
+            {t('triad.workbench.save', 'Save')}
+          </Button>
+          {props.onSaveAsPlaybook === undefined ? null : (
+            <Button size="sm" variant="outline" onClick={props.onSaveAsPlaybook}>
+              {t('triad.workbench.saveAsPlaybook', 'Save as playbook')}
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" disabled={!props.canReset} onClick={props.onReset}>
+            {t('triad.workbench.reset', 'Reset')}
+          </Button>
+          <Button size="sm" variant="outline" disabled={props.busy} onClick={addNode}>
+            {t('triad.workbench.addNode', 'Add node')}
+          </Button>
+        </div>
+      ) : null}
       {props.reworkNodeId === null ? null : (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-triad-border bg-triad-panel-field px-2.5 py-1.5">
           <Input
@@ -162,7 +180,10 @@ export function TriadWorkbenchToolbar(props: TriadWorkbenchToolbarProps): React.
       <div className="space-y-1 rounded-md border border-triad-border bg-triad-panel-field px-2.5 py-2">
         <div className="flex flex-wrap items-center justify-between gap-2 text-2xs">
           <span className="font-medium text-triad-text-1">{waveText}</span>
-          <span className="text-triad-text-2">{countsText}</span>
+          <span className="flex items-center gap-2 text-triad-text-2">
+            {missingCli > 0 ? <span className="text-triad-ember">{cliWarn}</span> : null}
+            <span>{countsText}</span>
+          </span>
         </div>
         <div
           role="progressbar"
