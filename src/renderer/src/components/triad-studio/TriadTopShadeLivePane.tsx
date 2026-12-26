@@ -19,6 +19,7 @@ const clampHeight = (value: number): number => Math.min(640, Math.max(200, Math.
 export type TriadTopShadeLivePaneProps = {
   expanded: boolean
   opened: boolean
+  fillHeight?: boolean
   nodeId?: string | undefined
   worktreeId?: string | undefined
   sessionId?: string | undefined
@@ -29,8 +30,8 @@ export type TriadTopShadeLivePaneProps = {
 }
 
 export function TriadTopShadeLivePane(props: TriadTopShadeLivePaneProps): React.JSX.Element {
-  const { expanded, opened, nodeId, worktreeId, sessionId, chatAgent, summary } = props
-  const { heightPx, onHeightChange } = props
+  const { expanded, opened, fillHeight = false, nodeId, worktreeId, sessionId } = props
+  const { chatAgent, summary, heightPx, onHeightChange } = props
   const t = useTranslate()
   const [dragging, setDragging] = useState(false)
   const dragStartRef = useRef<{ y: number; height: number } | null>(null)
@@ -84,11 +85,12 @@ export function TriadTopShadeLivePane(props: TriadTopShadeLivePaneProps): React.
       {session !== null ? (
         <div
           className={cn(
-            'triad-shade-body min-h-0 shrink-0 overflow-hidden rounded-md border border-triad-border bg-triad-bg',
+            'triad-shade-body min-h-0 overflow-hidden rounded-md border border-triad-border bg-triad-bg',
+            fillHeight ? 'flex flex-1 flex-col' : 'shrink-0',
             dragging && 'triad-shade-dragging',
             !expanded && 'border-0 pointer-events-none opacity-0'
           )}
-          style={{ height: expanded ? heightPx : 0 }}
+          style={fillHeight ? undefined : { height: expanded ? heightPx : 0 }}
           aria-hidden={!expanded}
           inert={!expanded}
         >
@@ -125,10 +127,11 @@ export function TriadTopShadeLivePane(props: TriadTopShadeLivePaneProps): React.
       ) : expanded ? (
         <div
           className={cn(
-            'triad-shade-body flex min-h-0 shrink-0 flex-col gap-1 overflow-y-auto rounded-md border border-dashed border-triad-border bg-triad-panel-field p-3 scrollbar-sleek',
+            'triad-shade-body flex min-h-0 flex-col gap-1 overflow-y-auto rounded-md border border-dashed border-triad-border bg-triad-panel-field p-3 scrollbar-sleek',
+            fillHeight ? 'flex-1' : 'shrink-0',
             dragging && 'triad-shade-dragging'
           )}
-          style={{ height: heightPx }}
+          style={fillHeight ? undefined : { height: heightPx }}
         >
           <div className="text-xs font-medium text-triad-text-1">{labels.emptyTitle}</div>
           <p className="text-2xs text-triad-text-2">{labels.emptyBody}</p>
@@ -136,7 +139,7 @@ export function TriadTopShadeLivePane(props: TriadTopShadeLivePaneProps): React.
           <p className="text-2xs text-triad-text-3">{summary ?? labels.noSummary}</p>
         </div>
       ) : null}
-      {expanded ? (
+      {expanded && !fillHeight ? (
         <div
           role="separator"
           aria-orientation="horizontal"

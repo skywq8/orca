@@ -5,7 +5,11 @@ import type {
 } from '../../../../shared/triad-studio/triad-dag-contract'
 import type { TriadWorktreeDiffSummary } from '../../../../shared/triad-studio/triad-dag-run-channels'
 import type { TriadDagNodeRuntimePayload } from '../../../../shared/triad-studio/triad-phase2-channels'
-import { buildTriadRunClosureSummary, prepareTriadRunTeamStart } from './triad-run-closure'
+import {
+  buildTriadRunClosureSummary,
+  prepareTriadRunTeamStart,
+  requiresTriadRunGoal
+} from './triad-run-closure'
 
 function node(id: string): TriadDagNode {
   return { id, label: id, kind: 'agent', dependsOn: [] }
@@ -65,6 +69,31 @@ describe('prepareTriadRunTeamStart', () => {
     expect(
       prepareTriadRunTeamStart(nodes, [state('a', 'failed'), state('b', 'cancelled')])
     ).toEqual({ restartFresh: true })
+  })
+})
+
+describe('requiresTriadRunGoal', () => {
+  it('returns false when template has no nodes or run is mid-flight', () => {
+    const nodes = [node('a'), node('b')]
+    expect(requiresTriadRunGoal([], [])).toBe(false)
+    expect(requiresTriadRunGoal([], [state('a', 'completed')])).toBe(false)
+    expect(requiresTriadRunGoal(nodes, [state('a', 'running'), state('b', 'pending')])).toBe(false)
+    expect(requiresTriadRunGoal(nodes, [state('a', 'completed'), state('b', 'pending')])).toBe(
+      false
+    )
+    expect(
+      requiresTriadRunGoal(nodes, [state('a', 'completed'), state('b', 'awaiting_gate')])
+    ).toBe(false)
+  })
+
+  it('returns true on initial launch and after all nodes reach terminal states', () => {
+    const nodes = [node('a'), node('b')]
+    expect(requiresTriadRunGoal(nodes, [])).toBe(true)
+    expect(requiresTriadRunGoal(nodes, [state('a', 'completed'), state('b', 'completed')])).toBe(
+      true
+    )
+    expect(requiresTriadRunGoal(nodes, [state('a', 'completed'), state('b', 'failed')])).toBe(true)
+    expect(requiresTriadRunGoal(nodes, [state('a', 'failed'), state('b', 'cancelled')])).toBe(true)
   })
 })
 

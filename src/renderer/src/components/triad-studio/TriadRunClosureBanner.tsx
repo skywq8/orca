@@ -16,10 +16,11 @@ const ERROR = 'text-2xs break-words text-triad-danger'
 export type TriadRunClosureBannerProps = {
   summary: TriadRunClosureSummary | null
   onReset: () => void
+  onOpenCompanion?: (tab: 'artifacts' | 'source-control') => void
 }
 
 export function TriadRunClosureBanner(props: TriadRunClosureBannerProps): React.JSX.Element | null {
-  const { summary, onReset } = props
+  const { summary, onReset, onOpenCompanion } = props
   const t = useTranslate()
   const [openError, setOpenError] = useState<string | null>(null)
   const report = summary?.markdownReport ?? ''
@@ -99,6 +100,26 @@ export function TriadRunClosureBanner(props: TriadRunClosureBannerProps): React.
           <p className={MUTED}>{`${completedText} · ${statsText}`}</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          {onOpenCompanion === undefined ? null : (
+            <>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => onOpenCompanion('artifacts')}
+              >
+                {t('triad.closure.viewReport', 'View full report')}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => onOpenCompanion('source-control')}
+              >
+                {t('triad.closure.viewReview', 'View code review')}
+              </Button>
+            </>
+          )}
           {reviewActions.map((action) => (
             <Button
               key={action.worktreeId}
@@ -124,8 +145,8 @@ export function TriadRunClosureBanner(props: TriadRunClosureBannerProps): React.
         </div>
       </div>
       {summary.finalSummary ? (
-        <p className="text-2xs break-words whitespace-pre-wrap text-triad-text-1">
-          {summary.finalSummary}
+        <p className="line-clamp-2 text-2xs break-words text-triad-text-1">
+          {summary.finalSummary.replace(/\s+/g, ' ')}
         </p>
       ) : null}
       {openError ? (

@@ -342,6 +342,7 @@ export default function TriadStudioShell(): React.JSX.Element {
             onSaveAsPlaybook={() => setDialog({ kind: 'saveAs', template })}
             projectId={project?.id}
             onActiveNodeChange={setActiveNodeId}
+            onOpenCompanion={selectCompanion}
           />
         </TabsContent>
         <TabsContent value="discuss" className="flex min-h-0 flex-col">

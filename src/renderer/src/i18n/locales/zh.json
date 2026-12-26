@@ -36636,7 +36636,11 @@
       "runningCount": "运行中 {{count}}",
       "saveAsPlaybook": "另存为编排组",
       "waveBarLabel": "波次进度",
-      "waveProgress": "波次 {{current}} / {{total}}"
+      "waveProgress": "波次 {{current}} / {{total}}",
+      "goalRequired": "请先填写本轮需求目标，再启动整队。",
+      "stageFlow": "流程图",
+      "stageChat": "实时对话",
+      "stageSplit": "左右分屏"
     },
     "closure": {
       "title": "收工交付",
@@ -36647,7 +36651,13 @@
       "openFailed": "无法在 Orca 中打开该工作区。",
       "copyReport": "复制交付报告",
       "copied": "已复制",
-      "reset": "开始新一轮"
+      "reset": "开始新一轮",
+      "viewReport": "查看完整报告",
+      "viewReview": "查看代码审查"
+    },
+    "guide": {
+      "steps": "3 步上手：① 顶部选项目 → ② 输入本轮需求目标 → ③ 点「一键运行整队」",
+      "dismiss": "知道了"
     },
     "web": {
       "desktopOnly": "Triad 模式需要使用 Orca 桌面应用。"

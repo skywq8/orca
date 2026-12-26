@@ -5,9 +5,10 @@ import type { TriadDagTemplate } from '../../../../shared/triad-studio/triad-dag
 import { TriadDagRunHistorySheet } from './TriadDagRunHistorySheet'
 import { TriadFlowCanvas } from './TriadFlowCanvas'
 import { TriadNodeInspectorDrawer } from './TriadNodeInspectorDrawer'
+import { TriadQuickStartGuide } from './TriadQuickStartGuide'
+import { TriadRunClosureBanner } from './TriadRunClosureBanner'
 import { TriadTopShadeDrawer } from './TriadTopShadeDrawer'
 import { TriadWorkbenchToolbar } from './TriadWorkbenchToolbar'
-import { TriadRunClosureBanner } from './TriadRunClosureBanner'
 import { useTriadWorkflowWorkbench } from './use-triad-workflow-workbench'
 
 export type TriadWorkflowWorkbenchProps = {
@@ -16,15 +17,18 @@ export type TriadWorkflowWorkbenchProps = {
   onSaveAsPlaybook?: () => void
   projectId?: string
   onActiveNodeChange?: (nodeId: string | null) => void
+  onOpenCompanion?: (tab: 'artifacts' | 'source-control') => void
 }
 
 export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): React.JSX.Element {
   const { template, onChangeTemplate, onSaveAsPlaybook, projectId, onActiveNodeChange } = props
+  const { onOpenCompanion } = props
   const t = useTranslate()
   const wb = useTriadWorkflowWorkbench(props)
   const [inspectedNodeId, setInspectedNodeId] = useState<string | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const pendingFlowGoal = useTriadDagRunStore((state) => state.pendingFlowGoal)
+  const consumePendingFlowGoal = useTriadDagRunStore((state) => state.consumePendingFlowGoal)
   const { autoRun, setRunGoal } = wb.run
   const { stopAuto, setAutoRun, setFeedback, setLastAutoRunDispatch } = wb.auto
   useEffect(() => {
@@ -35,16 +39,18 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
       return
     }
     setRunGoal(pendingFlowGoal)
-    useTriadDagRunStore.getState().consumePendingFlowGoal()
+    consumePendingFlowGoal()
     setFeedback(t('triad.discuss.promotedToFlow', 'Goal imported from Discuss.'))
-  }, [pendingFlowGoal, setFeedback, setRunGoal, t])
+  }, [consumePendingFlowGoal, pendingFlowGoal, setFeedback, setRunGoal, t])
   const changeTemplate = (next: TriadDagTemplate): void => {
     stopAuto()
     onChangeTemplate(next)
   }
   const handleSelectNode = (nodeId: string | null): void => {
     wb.view.setActiveNodeId(nodeId)
-    wb.view.setShadeExpanded((open) => open || (nodeId !== null && nodeId.trim().length > 0))
+    if (nodeId !== null && nodeId.trim().length > 0 && wb.view.stageMode === 'flow') {
+      wb.view.setStageMode('split')
+    }
   }
   const requestRework = (id: string): void => {
     if (!(template.loopEdges ?? []).some((e) => e.fromNodeId === id || e.toNodeId === id)) {
@@ -59,26 +65,59 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
     setFeedback(null)
     setAutoRun(!autoRun)
   }
+  const flowCanvas = (
+    <TriadFlowCanvas
+      template={template}
+      selectedNodeId={wb.view.activeNodeId}
+      busy={wb.run.busy}
+      editMode={wb.edit.mode === 'edit'}
+      loopCounts={wb.flow.loopCounts}
+      durationsMs={wb.flow.durationsMs}
+      onChangeTemplate={changeTemplate}
+      onSelectNode={handleSelectNode}
+      onInspectNode={setInspectedNodeId}
+      onApproveGate={(nodeId) => void wb.actions.handleRunStep([nodeId])}
+      onRequestRework={requestRework}
+    />
+  )
+  const livePane = (
+    <TriadTopShadeDrawer
+      template={template}
+      selectedNodeId={wb.view.activeNodeId}
+      expanded
+      fillHeight
+      onInspectNode={setInspectedNodeId}
+      busy={wb.run.busy}
+      onSelectNode={handleSelectNode}
+      onApproveGate={(nodeId) => void wb.actions.handleRunStep([nodeId])}
+      onRequestRework={requestRework}
+    />
+  )
+  const stage =
+    wb.view.stageMode === 'chat' ? (
+      livePane
+    ) : wb.view.stageMode === 'split' ? (
+      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-2">
+        <div className="flex min-h-0 min-w-0 flex-col">{flowCanvas}</div>
+        <div className="flex min-h-0 min-w-0 flex-col">{livePane}</div>
+      </div>
+    ) : (
+      flowCanvas
+    )
   return (
     <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-3" data-triad-workbench="">
-      <TriadTopShadeDrawer
-        template={template}
-        selectedNodeId={wb.view.activeNodeId}
-        expanded={wb.view.shadeExpanded}
-        onExpandedChange={wb.view.setShadeExpanded}
-        onInspectNode={setInspectedNodeId}
-        busy={wb.run.busy}
-        onSelectNode={handleSelectNode}
-        onApproveGate={(nodeId) => void wb.actions.handleRunStep([nodeId])}
-        onRequestRework={requestRework}
-      />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 rounded-lg border border-triad-border bg-triad-surface p-3">
+        {wb.flow.canReset ? null : <TriadQuickStartGuide />}
         <TriadWorkbenchToolbar
           template={template}
           onChangeTemplate={changeTemplate}
           onInspectNode={setInspectedNodeId}
           runGoal={wb.run.runGoal}
           onRunGoalChange={wb.run.setRunGoal}
+          focusGoalSignal={wb.run.focusGoalSignal}
+          goalError={wb.run.goalError}
+          stageMode={wb.view.stageMode}
+          onStageModeChange={wb.view.setStageMode}
           busy={wb.run.busy}
           onRunStep={() => void wb.actions.handleRunStep([])}
           onRunTeam={() => void wb.actions.handleRunTeam()}
@@ -103,20 +142,12 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
           mode={wb.edit.mode}
           onModeChange={wb.edit.setMode}
         />
-        <TriadRunClosureBanner summary={wb.closureSummary} onReset={wb.actions.resetRun} />
-        <TriadFlowCanvas
-          template={template}
-          selectedNodeId={wb.view.activeNodeId}
-          busy={wb.run.busy}
-          editMode={wb.edit.mode === 'edit'}
-          loopCounts={wb.flow.loopCounts}
-          durationsMs={wb.flow.durationsMs}
-          onChangeTemplate={changeTemplate}
-          onSelectNode={handleSelectNode}
-          onInspectNode={setInspectedNodeId}
-          onApproveGate={(nodeId) => void wb.actions.handleRunStep([nodeId])}
-          onRequestRework={requestRework}
+        <TriadRunClosureBanner
+          summary={wb.closureSummary}
+          onReset={wb.actions.resetRun}
+          onOpenCompanion={onOpenCompanion}
         />
+        {stage}
         <TriadNodeInspectorDrawer
           template={template}
           nodeId={inspectedNodeId}

@@ -59,6 +59,7 @@ export type TriadTopShadeDrawerProps = {
   selectedNodeId: string | null
   busy?: boolean
   expanded?: boolean
+  fillHeight?: boolean
   onExpandedChange?: (expanded: boolean) => void
   onInspectNode?: (nodeId: string) => void
   onSelectNode: (nodeId: string | null) => void
@@ -72,6 +73,7 @@ export function TriadTopShadeDrawer({
   selectedNodeId,
   busy,
   expanded: controlledExpanded,
+  fillHeight = false,
   onExpandedChange,
   onInspectNode,
   onSelectNode,
@@ -143,7 +145,12 @@ export function TriadTopShadeDrawer({
     }
   }
   return (
-    <section className="flex flex-col rounded-lg border border-triad-border bg-triad-surface p-3">
+    <section
+      className={cn(
+        'flex flex-col rounded-lg border border-triad-border bg-triad-surface p-3',
+        fillHeight && 'min-h-0 flex-1'
+      )}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-xs font-medium text-triad-text-1">{L.title}</h2>
         <div
@@ -223,7 +230,7 @@ export function TriadTopShadeDrawer({
             <Settings2 aria-hidden="true" />
           </Button>
         )}
-        {expanded ? (
+        {expanded && !fillHeight ? (
           <Button
             type="button"
             size="xs"
@@ -235,16 +242,18 @@ export function TriadTopShadeDrawer({
             {compacting ? L.compact : L.large}
           </Button>
         ) : null}
-        <Button
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          aria-label={expanded ? L.collapse : L.expand}
-          aria-expanded={expanded}
-          onClick={toggleExpanded}
-        >
-          {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-        </Button>
+        {fillHeight ? null : (
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={expanded ? L.collapse : L.expand}
+            aria-expanded={expanded}
+            onClick={toggleExpanded}
+          >
+            {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+          </Button>
+        )}
       </div>
       {!expanded && previewNode !== undefined && previewText !== null ? (
         <div
@@ -263,7 +272,8 @@ export function TriadTopShadeDrawer({
         <div
           className={cn(
             'flex flex-col',
-            expanded ? 'mt-2 gap-2 border-t border-triad-border pt-2' : 'gap-0'
+            expanded ? 'mt-2 gap-2 border-t border-triad-border pt-2' : 'gap-0',
+            fillHeight && 'min-h-0 flex-1'
           )}
         >
           {expanded ? (
@@ -286,6 +296,7 @@ export function TriadTopShadeDrawer({
           <TriadTopShadeLivePane
             expanded={expanded}
             opened={opened || expanded}
+            fillHeight={fillHeight}
             nodeId={activeNode.id}
             worktreeId={activeWorktreeId}
             sessionId={activeSessionId}

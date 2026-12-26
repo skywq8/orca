@@ -36667,7 +36667,11 @@
       "runningCount": "Running {{count}}",
       "saveAsPlaybook": "Save as playbook",
       "waveBarLabel": "Wave progress",
-      "waveProgress": "Wave {{current}} / {{total}}"
+      "waveProgress": "Wave {{current}} / {{total}}",
+      "goalRequired": "Enter a goal before starting the team.",
+      "stageFlow": "Flow",
+      "stageChat": "Live chat",
+      "stageSplit": "Split"
     },
     "closure": {
       "title": "Run closure",
@@ -36678,7 +36682,13 @@
       "openFailed": "Could not open the workspace in Orca.",
       "copyReport": "Copy report",
       "copied": "Copied",
-      "reset": "Start new round"
+      "reset": "Start new round",
+      "viewReport": "View full report",
+      "viewReview": "View code review"
+    },
+    "guide": {
+      "steps": "Quick start: ① Select a project above → ② Enter your goal → ③ Click Run team",
+      "dismiss": "Got it"
     },
     "web": {
       "desktopOnly": "Triad Mode requires the Orca desktop app."

@@ -36619,7 +36619,11 @@
       "runningCount": "執行中 {{count}}",
       "saveAsPlaybook": "另存為編排組",
       "waveBarLabel": "波次進度",
-      "waveProgress": "波次 {{current}} / {{total}}"
+      "waveProgress": "波次 {{current}} / {{total}}",
+      "goalRequired": "請先填寫本輪需求目標，再啟動整隊。",
+      "stageFlow": "流程圖",
+      "stageChat": "即時對話",
+      "stageSplit": "左右分割"
     },
     "closure": {
       "title": "收工交付",
@@ -36630,7 +36634,13 @@
       "openFailed": "無法在 Orca 中開啟該工作區。",
       "copyReport": "複製交付報告",
       "copied": "已複製",
-      "reset": "開始新一輪"
+      "reset": "開始新一輪",
+      "viewReport": "檢視完整報告",
+      "viewReview": "檢視程式碼審查"
+    },
+    "guide": {
+      "steps": "3 步上手：① 頂部選專案 → ② 輸入本輪需求目標 → ③ 點「一鍵執行整隊」",
+      "dismiss": "知道了"
     },
     "web": {
       "desktopOnly": "Triad 模式需要使用 Orca 桌面應用程式。"

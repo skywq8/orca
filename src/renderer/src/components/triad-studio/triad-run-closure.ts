@@ -24,6 +24,16 @@ export function prepareTriadRunTeamStart(
   return { restartFresh: allTerminal }
 }
 
+export function requiresTriadRunGoal(
+  nodes: readonly Pick<dag.TriadDagNode, 'id'>[],
+  states: readonly dag.TriadDagNodeRuntimeState[]
+): boolean {
+  if (nodes.length === 0) {
+    return false
+  }
+  return states.length === 0 || prepareTriadRunTeamStart(nodes, states).restartFresh
+}
+
 export type TriadClosureChangedWorktree = {
   worktreeId: string
   fileCount: number
