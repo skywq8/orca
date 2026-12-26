@@ -36583,6 +36583,7 @@
       "goalLabel": "執行目標",
       "goalPlaceholder": "描述下一步執行的目標",
       "runStep": "執行步驟",
+      "runTeam": "一鍵執行整隊",
       "save": "儲存",
       "saved": "工作流程已儲存。",
       "reset": "重設",
@@ -36599,6 +36600,17 @@
       "saveAsPlaybook": "另存為編排組",
       "waveBarLabel": "波次進度",
       "waveProgress": "波次 {{current}} / {{total}}"
+    },
+    "closure": {
+      "title": "收工交付",
+      "completed": "已完成 {{completed}} / {{total}} 個節點",
+      "stats": "{{files}} 個檔案 · +{{added}} / -{{removed}}",
+      "reviewWorktree": "在 Orca 審查 {{worktree}}",
+      "openInOrca": "在 Orca 中開啟",
+      "openFailed": "無法在 Orca 中開啟該工作區。",
+      "copyReport": "複製交付報告",
+      "copied": "已複製",
+      "reset": "開始新一輪"
     },
     "web": {
       "desktopOnly": "Triad 模式需要使用 Orca 桌面應用程式。"

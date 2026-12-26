@@ -205,6 +205,119 @@ describe('Triad live wiring', () => {
     expect(seen.worktrees[1]).toBe('wt-1')
   })
 
+  it('forwards execution projectId to worktree target resolution', async () => {
+    const { bridge } = mkBridge()
+    const hints: { projectId?: string; runId?: string }[] = []
+    const runtime = mkRuntime(bridge, {
+      resolveWorktreeTarget: async (hint) => {
+        hints.push(hint)
+        return { projectId: 'repo-b', worktreeId: 'wt-b' }
+      }
+    })
+    await runtime.runDagNode({
+      runId: 'run-p',
+      node: node({ id: 'pnode' }),
+      agent: 'claude',
+      operationId: 'op-p',
+      attemptCount: 0,
+      projectId: 'repo-b'
+    })
+    expect(hints).toEqual([{ projectId: 'repo-b', runId: 'run-p' }])
+    expect(seen.worktrees.at(-1)).toBe('wt-b')
+  })
+
+  it('single-flights shared provisioning for parallel nodes in a zero-worktree repo', async () => {
+    const { bridge } = mkBridge()
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((done) => {
+      release = done
+    })
+    const provisionWorktree = vi.fn(async (input: { competitorId: string }) => {
+      await gate
+      return {
+        ok: true as const,
+        value: { competitorId: input.competitorId, worktreeId: 'wt-new' }
+      }
+    })
+    const runtime = mkRuntime(bridge, {
+      adapter: { provisionWorktree },
+      resolveWorktreeTarget: async () => ({ projectId: 'repo-new', worktreeId: null })
+    })
+    const first = runtime.runDagNode({
+      runId: 'run-shared',
+      node: node({ id: 'n1', worktreePolicy: 'shared' }),
+      agent: 'claude',
+      operationId: 'op-n1',
+      attemptCount: 0,
+      projectId: 'repo-new'
+    })
+    const second = runtime.runDagNode({
+      runId: 'run-shared',
+      node: node({ id: 'n2', worktreePolicy: 'shared' }),
+      agent: 'claude',
+      operationId: 'op-n2',
+      attemptCount: 0,
+      projectId: 'repo-new'
+    })
+    await flush()
+    expect(provisionWorktree).toHaveBeenCalledTimes(1)
+    release()
+    const outcomes = await Promise.all([first, second])
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(['journaled', 'journaled'])
+    expect(seen.worktrees).toEqual(['wt-new', 'wt-new'])
+  })
+
+  it('auto-provisions a zero-worktree repo for the first mention delivery', async () => {
+    const { bridge } = mkBridge()
+    const provisionWorktree = vi.fn(async (input: { competitorId: string }) => ({
+      ok: true as const,
+      value: { competitorId: input.competitorId, worktreeId: 'wt-mention' }
+    }))
+    const runtime = mkRuntime(bridge, {
+      adapter: { provisionWorktree },
+      resolveThreadProjectId: async () => 'repo-new',
+      resolveWorktreeTarget: async () => ({ projectId: 'repo-new', worktreeId: null })
+    })
+    const outcome = await runtime.deliverMentionTarget({
+      threadId: 'thread-new',
+      messageId: 'msg-new',
+      content: '@claude hello',
+      targetAgent: 'claude',
+      operationId: 'op-mention-new'
+    })
+    expect(outcome.status).toBe('journaled')
+    expect(provisionWorktree).toHaveBeenCalledTimes(1)
+    expect(provisionWorktree.mock.calls[0]?.[0]).toMatchObject({ projectId: 'repo-new' })
+    expect(seen.worktrees.at(-1)).toBe('wt-mention')
+  })
+
+  it('reuses folder workspace targets for isolated nodes without provisioning', async () => {
+    const { bridge } = mkBridge()
+    const provisionWorktree = vi.fn(async () => ({
+      ok: true as const,
+      value: { competitorId: 'unused', worktreeId: 'wt-unused' }
+    }))
+    const runtime = mkRuntime(bridge, {
+      adapter: { provisionWorktree },
+      resolveWorktreeTarget: async () => ({
+        projectId: 'folder-c',
+        worktreeId: 'folder:folder-c',
+        isFolderWorkspace: true
+      })
+    })
+    const outcome = await runtime.runDagNode({
+      runId: 'run-folder',
+      node: node({ id: 'nf', worktreePolicy: 'isolated' }),
+      agent: 'claude',
+      operationId: 'op-folder',
+      attemptCount: 0,
+      projectId: 'folder-c'
+    })
+    expect(outcome.status).toBe('journaled')
+    expect(provisionWorktree).not.toHaveBeenCalled()
+    expect(seen.worktrees.at(-1)).toBe('folder:folder-c')
+  })
+
   it('fails closed when runtime, worktree or agent is unavailable', async () => {
     const { bridge, frames } = mkBridge()
     const fail = { status: 'unconfirmed', neverResend: true }

@@ -35,6 +35,7 @@ export type TriadDagNodeExecution = {
   agent: string
   operationId: string
   attemptCount: number
+  projectId?: string
 }
 
 export type TriadDagNodeRunner = (
@@ -44,6 +45,7 @@ export type TriadDagNodeRunner = (
 export type TriadDagStepArgs = {
   template: TriadDagTemplate
   runId: string
+  projectId?: string
   roles: TriadRoleMap
   states?: readonly TriadDagNodeRuntime[]
   approvedGateIds?: readonly string[]
@@ -128,7 +130,8 @@ async function runDagNode(
   node: TriadDagNode,
   agent: string,
   state: TriadDagNodeRuntime,
-  runner: TriadDagNodeRunner
+  runner: TriadDagNodeRunner,
+  projectId?: string
 ): Promise<void> {
   state.status = 'running'
   let retriesUsed = 0
@@ -138,7 +141,14 @@ async function runDagNode(
     state.operationId = operationId
     let resolution: TriadDeliveryResolution
     try {
-      resolution = await runner({ runId, node, agent, operationId, attemptCount })
+      resolution = await runner({
+        runId,
+        node,
+        agent,
+        operationId,
+        attemptCount,
+        ...(projectId === undefined ? {} : { projectId })
+      })
     } catch (error) {
       state.status = 'failed'
       state.deliveryStatus = 'unconfirmed'
@@ -253,7 +263,7 @@ export async function executeTriadDagStep(args: TriadDagStepArgs): Promise<Triad
   }
   await Promise.all(
     runnable.map(({ node, state, agent }) =>
-      runDagNode(args.runId, node, agent, state, args.runner)
+      runDagNode(args.runId, node, agent, state, args.runner, args.projectId)
     )
   )
   const waiting = states.some((state) => state.status === 'running')

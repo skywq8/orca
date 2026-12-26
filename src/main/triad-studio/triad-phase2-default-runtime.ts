@@ -10,8 +10,12 @@ import { agentLaunchSurfaceFactory } from '../runtime/rpc/methods/agent-launch/a
 import { listInstalledWorkspaceAgents } from '../runtime/rpc/methods/preflight/installed-agents'
 import type { TriadDagNodeRunner } from './triad-dag-engine'
 import { createTriadLiveSessionBridge, type TriadLiveSessionBridge } from './triad-live-event-bus'
-import { createTriadLiveRuntime, pickWorktreeForProject } from './triad-live-runtime'
+import { createTriadLiveRuntime } from './triad-live-runtime'
 import type { TriadMentionDeliverToTarget } from './triad-mention-dispatcher'
+import {
+  collectTriadThreadProjectIds,
+  resolveTriadProjectWorktreeTarget
+} from './triad-project-worktree-target'
 import { createTriadRuntimeAdapter } from './triad-runtime-adapter'
 import type { TriadThreadStore } from './triad-thread-store'
 import type { TriadRoleMap } from '../../shared/triad-studio/triad-types'
@@ -54,16 +58,18 @@ function createSurfaceFactory(operationId: string) {
   return agentLaunchSurfaceFactory(context, operationId, 'triad-studio')
 }
 
-async function resolveWorktreeTarget(hint: { projectId?: string }): Promise<{
-  projectId: string
-  worktreeId: string
-} | null> {
+async function resolveWorktreeTarget(hint: { projectId?: string }) {
   const runtime = mainProcessState.core.runtime
   if (runtime === null) {
     return null
   }
   const listed = await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER)
-  return pickWorktreeForProject(listed.worktrees, hint.projectId)
+  return resolveTriadProjectWorktreeTarget({
+    hintProjectId: hint.projectId,
+    worktrees: listed.worktrees,
+    repos: runtime.listRepos(),
+    folderWorkspaces: runtime.listFolderWorkspaces()
+  })
 }
 
 async function resolveThreadProjectId(
@@ -74,8 +80,12 @@ async function resolveThreadProjectId(
   if (runtime === null) {
     return null
   }
-  for (const repo of runtime.listRepos()) {
-    const listed = await threadStore.listThreads(repo.id).catch(() => null)
+  const projectIds = collectTriadThreadProjectIds(
+    runtime.listRepos(),
+    runtime.listFolderWorkspaces()
+  )
+  for (const projectId of projectIds) {
+    const listed = await threadStore.listThreads(projectId).catch(() => null)
     if (listed === null || !listed.ok) {
       continue
     }

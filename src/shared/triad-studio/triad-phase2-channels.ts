@@ -48,6 +48,7 @@ export type TriadDagNodeRuntimePayload = TriadDagNodeRuntimeState & {
 export type TriadDagRunStepInput = {
   template: TriadDagTemplate
   runId: string
+  projectId?: string
   states?: TriadDagNodeRuntimePayload[]
   approvedGateIds?: string[]
 }

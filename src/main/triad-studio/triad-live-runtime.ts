@@ -20,6 +20,10 @@ import type {
   TriadMentionTargetRequest
 } from './triad-mention-dispatcher'
 import type { TriadOrchestrationAdapter } from './triad-runtime-adapter'
+import {
+  createTriadWorktreeEnsurer,
+  type TriadResolvedProjectTarget
+} from './triad-project-worktree-target'
 import type { TriadThreadStore } from './triad-thread-store'
 import { toTriadHostOperationId } from './triad-host-operation-id'
 import type { TriadRoleMap } from '../../shared/triad-studio/triad-types'
@@ -36,7 +40,7 @@ export type TriadLiveRuntimeDeps = {
   resolveWorktreeTarget: (hint: {
     projectId?: string
     runId?: string
-  }) => Promise<{ projectId: string; worktreeId: string } | null>
+  }) => Promise<TriadResolvedProjectTarget | null>
   resolveThreadProjectId: (threadId: string) => Promise<string | null>
   getTemplateForRun?: (runId: string) => TriadDagTemplate | null
   getRoles?: () => Promise<TriadRoleMap>
@@ -54,20 +58,12 @@ type TriadSurfaceCapture =
   | { kind: 'structured'; sessionId: string }
   | { kind: 'terminal'; handle: string }
 
-type WorktreeResolution = { ok: true; worktreeId: string } | { ok: false; message: string }
-
 export function pickWorktreeForProject(
   worktrees: readonly { id: string; repoId: string }[],
   projectId?: string
 ): { projectId: string; worktreeId: string } | null {
-  const chosen =
-    projectId === undefined
-      ? worktrees[0]
-      : worktrees.find((worktree) => worktree.repoId === projectId)
-  if (chosen === undefined) {
-    return null
-  }
-  return { projectId: chosen.repoId, worktreeId: chosen.id }
+  const hit = projectId === undefined ? worktrees[0] : worktrees.find((w) => w.repoId === projectId)
+  return hit === undefined ? null : { projectId: hit.repoId, worktreeId: hit.id }
 }
 
 export function failUnconfirmed(
@@ -86,43 +82,21 @@ export function failUnconfirmed(
 
 function wrapSurfaceFactoryWithCapture(
   inner: AgentLaunchSurfaceFactory,
-  onCapture: (capture: TriadSurfaceCapture) => void
+  capture: { value: TriadSurfaceCapture | null }
 ): AgentLaunchSurfaceFactory {
   return {
     ...inner,
     createStructuredSession: async (args) => {
       const created = await inner.createStructuredSession(args)
-      onCapture({ kind: 'structured', sessionId: created.sessionId })
+      capture.value = { kind: 'structured', sessionId: created.sessionId }
       return created
     },
     createTerminalAgent: async (args) => {
       const created = await inner.createTerminalAgent(args)
-      onCapture({ kind: 'terminal', handle: created.handle })
+      capture.value = { kind: 'terminal', handle: created.handle }
       return created
     }
   }
-}
-
-async function resolveWorktreeForNode(
-  deps: TriadLiveRuntimeDeps,
-  execution: TriadDagNodeExecution,
-  target: { projectId: string; worktreeId: string }
-): Promise<WorktreeResolution> {
-  const policy = execution.node.worktreePolicy ?? TRIAD_DEFAULT_WORKTREE_POLICY
-  if (policy !== 'isolated') {
-    return { ok: true, worktreeId: target.worktreeId }
-  }
-  const provisioned = await deps.adapter.provisionWorktree({
-    projectId: target.projectId,
-    name: `triad-${execution.runId}-${execution.node.id}`,
-    competitorId: execution.node.id,
-    slot: 1,
-    agent: execution.agent
-  })
-  if (!provisioned.ok) {
-    return { ok: false, message: provisioned.message }
-  }
-  return { ok: true, worktreeId: provisioned.value.worktreeId }
 }
 
 function buildNodePrompt(deps: TriadLiveRuntimeDeps, execution: TriadDagNodeExecution): string {
@@ -165,6 +139,7 @@ async function readMentionPrompt(
 }
 
 export function createTriadLiveRuntime(deps: TriadLiveRuntimeDeps): TriadLiveRuntime {
+  const ensurer = createTriadWorktreeEnsurer(deps.adapter)
   const failDagNode = (
     execution: TriadDagNodeExecution,
     reason: string
@@ -189,28 +164,35 @@ export function createTriadLiveRuntime(deps: TriadLiveRuntimeDeps): TriadLiveRun
     if (runtime === null) {
       return failDagNode(execution, 'Orca runtime is not ready.')
     }
-    const target = await deps.resolveWorktreeTarget({ runId: execution.runId })
+    const target = await deps.resolveWorktreeTarget({
+      projectId: execution.projectId,
+      runId: execution.runId
+    })
     if (target === null) {
       return failDagNode(execution, 'No active worktree available for Triad live launch.')
     }
-    const worktree = await resolveWorktreeForNode(deps, execution, target)
-    if (!worktree.ok) {
-      return failDagNode(execution, worktree.message)
+    const ensured = await ensurer.ensureWorktree({
+      target,
+      policy: execution.node.worktreePolicy ?? TRIAD_DEFAULT_WORKTREE_POLICY,
+      scopeKey: `run:${execution.runId}:${target.projectId}`,
+      name: `triad-${execution.runId}-${execution.node.id}`,
+      competitorId: execution.node.id,
+      agent: execution.agent
+    })
+    if (!ensured.ok) {
+      return failDagNode(execution, ensured.message)
     }
-    const worktreeId = worktree.worktreeId
     const baseFactory = deps.createSurfaceFactory(toTriadHostOperationId(execution.operationId))
     if (baseFactory === null) {
       return failDagNode(execution, 'Agent launch surfaces are unavailable.')
     }
     const capture: { value: TriadSurfaceCapture | null } = { value: null }
-    const surfaces = wrapSurfaceFactoryWithCapture(baseFactory, (value) => {
-      capture.value = value
-    })
+    const surfaces = wrapSurfaceFactoryWithCapture(baseFactory, capture)
     const roles = deps.getRoles === undefined ? null : await deps.getRoles().catch(() => null)
     const envelope = resolveTriadNodeLaunchEnvelope(execution.agent, execution.node, roles)
     const outcome = await deliverTriadInitialTurn({
       runtime,
-      worktreeId,
+      worktreeId: ensured.worktreeId,
       agent: execution.agent,
       promptText: buildNodePrompt(deps, execution),
       operationId: execution.operationId,
@@ -227,7 +209,7 @@ export function createTriadLiveRuntime(deps: TriadLiveRuntimeDeps): TriadLiveRun
         label: execution.node.label,
         attemptCount: execution.attemptCount,
         operationId: execution.operationId,
-        worktreeId,
+        worktreeId: ensured.worktreeId,
         deliveryStatus: outcome.status
       })
     }
@@ -242,7 +224,7 @@ export function createTriadLiveRuntime(deps: TriadLiveRuntimeDeps): TriadLiveRun
       attemptCount: execution.attemptCount,
       deliveryStatus: outcome.status,
       operationId: execution.operationId,
-      worktreeId,
+      worktreeId: ensured.worktreeId,
       ...(sessionId === undefined ? {} : { sessionId }),
       ...(outcome.reason === undefined ? {} : { reason: outcome.reason })
     })
@@ -275,6 +257,17 @@ export function createTriadLiveRuntime(deps: TriadLiveRuntimeDeps): TriadLiveRun
     if (target === null) {
       return failUnconfirmed('launch', 'No active worktree available for Triad live launch.')
     }
+    const ensured = await ensurer.ensureWorktree({
+      target,
+      policy: 'shared',
+      scopeKey: `thread:${dispatch.threadId}:${target.projectId}`,
+      name: `triad-thread-${dispatch.threadId}`,
+      competitorId: `thread-${dispatch.threadId}`,
+      agent
+    })
+    if (!ensured.ok) {
+      return failUnconfirmed('launch', ensured.message)
+    }
     const runtime = deps.getDeliveryRuntime()
     if (runtime === null) {
       return failUnconfirmed('launch', 'Orca runtime is not ready.')
@@ -284,12 +277,10 @@ export function createTriadLiveRuntime(deps: TriadLiveRuntimeDeps): TriadLiveRun
       return failUnconfirmed('launch', 'Agent launch surfaces are unavailable.')
     }
     const capture: { value: TriadSurfaceCapture | null } = { value: null }
-    const surfaces = wrapSurfaceFactoryWithCapture(baseFactory, (value) => {
-      capture.value = value
-    })
+    const surfaces = wrapSurfaceFactoryWithCapture(baseFactory, capture)
     const outcome = await deliverTriadInitialTurn({
       runtime,
-      worktreeId: target.worktreeId,
+      worktreeId: ensured.worktreeId,
       agent,
       promptText,
       operationId: dispatch.operationId,

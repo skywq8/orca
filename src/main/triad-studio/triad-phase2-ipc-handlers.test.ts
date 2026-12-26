@@ -196,6 +196,42 @@ describe('registerTriadPhase2IpcHandlers', () => {
     expect(result).toMatchObject({ ok: true })
   })
 
+  it('forwards a valid projectId to the DAG runner', async () => {
+    const h = makeDeps()
+    const { invoke } = register(h.deps)
+    const result = await invoke(TRIAD_PHASE2_IPC_CHANNELS.runDagStep, {
+      template: createDefaultTriadDagTemplate(),
+      runId: 'run-phase2',
+      projectId: '  repo-2  ',
+      states: [],
+      approvedGateIds: []
+    })
+    expect(h.runDagNode.mock.calls[0]?.[0]).toMatchObject({
+      runId: 'run-phase2',
+      projectId: 'repo-2'
+    })
+    expect(result).toMatchObject({ ok: true })
+  })
+
+  it.each(['', '   ', 12])('rejects invalid projectId %p on runDagStep', async (projectId) => {
+    const h = makeDeps()
+    const { invoke } = register(h.deps)
+    const result = await invoke(TRIAD_PHASE2_IPC_CHANNELS.runDagStep, {
+      template: createDefaultTriadDagTemplate(),
+      runId: 'run-phase2',
+      projectId,
+      states: [],
+      approvedGateIds: []
+    })
+    expect(result).toEqual({
+      ok: false,
+      code: 'invalid_payload',
+      message: 'Invalid runDagStep payload.'
+    })
+    expect(h.getRoles).not.toHaveBeenCalled()
+    expect(h.runDagNode).not.toHaveBeenCalled()
+  })
+
   it('forwards createThread with a main-process timestamp', async () => {
     const h = makeDeps()
     const { invoke } = register(h.deps)

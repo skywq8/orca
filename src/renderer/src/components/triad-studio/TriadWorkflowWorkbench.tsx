@@ -2,10 +2,8 @@ import { useEffect, useEffectEvent, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useTriadPhase2Store } from '@/store/triad-studio/triad-phase2-store'
 import { useTriadDagRunStore } from '@/store/triad-studio/triad-dag-run-store'
-import {
-  validateTriadDagTemplate,
-  type TriadDagTemplate
-} from '../../../../shared/triad-studio/triad-dag-contract'
+import { validateTriadDagTemplate } from '../../../../shared/triad-studio/triad-dag-contract'
+import type { TriadDagTemplate } from '../../../../shared/triad-studio/triad-dag-contract'
 import type { TriadDagRunRecord } from '../../../../shared/triad-studio/triad-dag-run-history'
 import { applyTriadLoopRework as applyRework } from '../../../../shared/triad-studio/triad-workflow-graph'
 import { autoRunSignature, withRunGoal } from './TriadDagTemplateSettings'
@@ -14,10 +12,12 @@ import { TriadFlowCanvas } from './TriadFlowCanvas'
 import { TriadNodeInspectorDrawer } from './TriadNodeInspectorDrawer'
 import { TriadTopShadeDrawer } from './TriadTopShadeDrawer'
 import { TriadWorkbenchToolbar } from './TriadWorkbenchToolbar'
+import { TriadRunClosureBanner } from './TriadRunClosureBanner'
 import { refreshTriadRunDiffs, useTriadDagRunSync } from './use-triad-dag-run-sync'
 import { evaluateDagAutoRun } from './triad-dag-waves'
 import { withReworkNote } from './triad-flow-presets'
 import { decideTriadAutoLoopAction } from './triad-auto-loop'
+import { buildTriadRunClosureSummary, prepareTriadRunTeamStart } from './triad-run-closure'
 
 export type TriadWorkflowWorkbenchProps = {
   template: TriadDagTemplate
@@ -30,6 +30,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
   const { template, onChangeTemplate, onSaveAsPlaybook, projectId } = props
   const t = useTranslate()
   const nodeSummaries = useTriadPhase2Store((state) => state.nodeSummaries)
+  const nodeWorktreeIds = useTriadPhase2Store((state) => state.nodeWorktreeIds)
   const dagStates = useTriadPhase2Store((state) => state.dagStates)
   type DagStates = typeof dagStates
   const saveTemplate = useTriadPhase2Store((state) => state.saveTemplate)
@@ -46,6 +47,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
   const [feedback, setFeedback] = useState<string | null>(null)
   const [autoRun, setAutoRun] = useState(false)
   const pendingFlowGoal = useTriadDagRunStore((state) => state.pendingFlowGoal)
+  const diffByWorktreeId = useTriadDagRunStore((state) => state.diffByWorktreeId)
   const [loopPolicy, setLoopPolicy] = useState<'off' | 'on-failure' | 'failure-and-reject'>('off')
   const [lastAutoRunDispatch, setLastAutoRunDispatch] = useState<string | null>(null)
   const [loopCounts, setLoopCounts] = useState<Record<string, number>>({})
@@ -72,10 +74,28 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
   const dispatchStep = async (tpl: TriadDagTemplate, id: string, s: DagStates, gates: string[]) => {
     setBusy(true)
     setFeedback(null)
-    const result = await runDagStep({ template: tpl, runId: id, states: s, approvedGateIds: gates })
+    const base = { template: tpl, runId: id, states: s, approvedGateIds: gates }
+    const result = await runDagStep({ ...base, ...(projectId ? { projectId } : {}) })
     setRunId(id)
     setBusy(false)
     return result
+  }
+  const applyStepOutcome = (
+    result: Awaited<ReturnType<typeof dispatchStep>>,
+    focusAny = false
+  ): void => {
+    const running = result.states.find((state) => state.status === 'running')
+    const locked =
+      !focusAny && activeSessionNodeId !== null && activeSessionNodeId !== running?.nodeId
+    if (running !== undefined && !locked) {
+      setActiveSessionNodeId(running.nodeId)
+      setShadeExpanded(true)
+    }
+    if (result.stalled) {
+      setFeedback(t('triad.dag.stalled', 'Some pending nodes are blocked.'))
+    } else if (result.paused) {
+      setFeedback(t('triad.dag.paused', 'Run is waiting for approval.'))
+    }
   }
   const handleRunStep = async (approvedGateIds: string[]): Promise<void> => {
     if (busy) {
@@ -90,20 +110,37 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
     const nextRunId = runId ?? `dag-${nextTemplate.id}-${Date.now().toString(36)}`
     const result = await dispatchStep(nextTemplate, nextRunId, dagStates, approvedGateIds)
     if (!result.ok) {
-      failStop(result)
+      return failStop(result)
+    }
+    applyStepOutcome(result)
+  }
+
+  const handleRunTeam = async (): Promise<void> => {
+    if (busy) {
       return
     }
-    const running = result.states.find((state) => state.status === 'running')
-    const locked = activeSessionNodeId !== null && activeSessionNodeId !== running?.nodeId
-    if (running !== undefined && !locked) {
-      setActiveSessionNodeId(running.nodeId)
-      setShadeExpanded(true)
+    const checked = validateTriadDagTemplate(template)
+    if (!checked.ok) {
+      return failStop(checked)
     }
-    if (result.stalled) {
-      setFeedback(t('triad.dag.stalled', 'Some pending nodes are blocked.'))
-    } else if (result.paused) {
-      setFeedback(t('triad.dag.paused', 'Run is waiting for approval.'))
+    setLastAutoRunDispatch(null)
+    const dag = checked.value.template
+    const nextTemplate = runGoal.trim() ? withRunGoal(dag, runGoal.trim()) : dag
+    if (!prepareTriadRunTeamStart(dag.nodes, dagStates).restartFresh) {
+      setAutoRun(true)
+      if (!dagStates.some((state) => state.status === 'running')) {
+        void handleRunStep([])
+      }
+      return
     }
+    resetRun()
+    setAutoRun(true)
+    const nextRunId = `dag-${dag.id}-${Date.now().toString(36)}`
+    const result = await dispatchStep(nextTemplate, nextRunId, [], [])
+    if (!result.ok) {
+      return failStop(result)
+    }
+    applyStepOutcome(result, true)
   }
 
   const handleSave = async (): Promise<void> => {
@@ -125,6 +162,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
   const resetRun = (): void => {
     stopAuto()
     setRunId(null)
+    setActiveSessionNodeId(null)
     setLoopCounts({})
     replaceDurations()
     setReworkNodeId(null)
@@ -229,6 +267,14 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
     setInspectedNodeId(null)
     setReworkNodeId(id)
   }
+  const closureSummary = buildTriadRunClosureSummary({
+    goal: runGoal,
+    template,
+    states: dagStates,
+    nodeSummaries,
+    nodeWorktreeIds,
+    diffByWorktreeId
+  })
 
   return (
     <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-3" data-triad-workbench="">
@@ -252,6 +298,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
           onRunGoalChange={setRunGoal}
           busy={busy}
           onRunStep={() => void handleRunStep([])}
+          onRunTeam={() => void handleRunTeam()}
           loopPolicy={loopPolicy}
           onLoopPolicyChange={setLoopPolicy}
           autoRun={autoRun}
@@ -275,6 +322,7 @@ export function TriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps): Reac
           onCancelRework={() => setReworkNodeId(null)}
           feedback={feedback}
         />
+        <TriadRunClosureBanner summary={closureSummary} onReset={resetRun} />
         <TriadFlowCanvas
           template={template}
           selectedNodeId={activeSessionNodeId}

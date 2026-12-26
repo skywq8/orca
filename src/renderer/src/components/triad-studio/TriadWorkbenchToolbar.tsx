@@ -42,6 +42,7 @@ export type TriadWorkbenchToolbarProps = {
   onRunGoalChange: (value: string) => void
   busy: boolean
   onRunStep: () => void
+  onRunTeam: () => void
   loopPolicy: TriadAutoLoopPolicy
   onLoopPolicyChange: (policy: TriadAutoLoopPolicy) => void
   autoRun: boolean
@@ -105,16 +106,20 @@ export function TriadWorkbenchToolbar(props: TriadWorkbenchToolbarProps): React.
           )}
           onChange={(event) => props.onRunGoalChange(event.target.value)}
         />
-        <Button size="sm" disabled={props.busy} onClick={props.onRunStep}>
+        <Button
+          size="sm"
+          disabled={!props.autoRun && props.busy}
+          onClick={props.autoRun ? props.onToggleAutoRun : props.onRunTeam}
+        >
+          {props.autoRun
+            ? t('triad.dag.pauseAutoRun', 'Pause')
+            : t('triad.workbench.runTeam', 'Run team')}
+        </Button>
+        <Button size="sm" variant="outline" disabled={props.busy} onClick={props.onRunStep}>
           {t('triad.workbench.runStep', 'Run step')}
         </Button>
         <TriadAutoLoopPolicySelect value={props.loopPolicy} onChange={props.onLoopPolicyChange} />
         {missingCli > 0 ? <span className="text-2xs text-triad-ember">{cliWarn}</span> : null}
-        <Button size="sm" variant="outline" onClick={props.onToggleAutoRun}>
-          {props.autoRun
-            ? t('triad.dag.pauseAutoRun', 'Pause')
-            : t('triad.dag.autoRun', 'Auto-run')}
-        </Button>
         <Button size="sm" variant="outline" disabled={props.busy} onClick={props.onSave}>
           {t('triad.workbench.save', 'Save')}
         </Button>

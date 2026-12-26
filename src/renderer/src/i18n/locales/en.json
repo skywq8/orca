@@ -36631,6 +36631,7 @@
       "goalLabel": "Run goal",
       "goalPlaceholder": "Describe the goal for the next run step",
       "runStep": "Run step",
+      "runTeam": "Run team",
       "save": "Save",
       "saved": "Workflow saved.",
       "reset": "Reset",
@@ -36647,6 +36648,17 @@
       "saveAsPlaybook": "Save as playbook",
       "waveBarLabel": "Wave progress",
       "waveProgress": "Wave {{current}} / {{total}}"
+    },
+    "closure": {
+      "title": "Run closure",
+      "completed": "{{completed}} / {{total}} nodes completed",
+      "stats": "{{files}} files · +{{added}} / -{{removed}}",
+      "reviewWorktree": "Review {{worktree}}",
+      "openInOrca": "Open in Orca",
+      "openFailed": "Could not open the workspace in Orca.",
+      "copyReport": "Copy report",
+      "copied": "Copied",
+      "reset": "Start new round"
     },
     "web": {
       "desktopOnly": "Triad Mode requires the Orca desktop app."

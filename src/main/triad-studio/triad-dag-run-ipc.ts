@@ -8,6 +8,7 @@ import {
 } from '../../shared/triad-studio/triad-dag-run-channels'
 import { assertTriadTrustedSender } from '../../shared/triad-studio/triad-ipc-guard'
 import type { TriadDagRunStore } from './triad-dag-run-store'
+import { resolveTriadFolderWorkspacePath } from './triad-project-worktree-target'
 
 type TriadDagRunIpcEvent = Parameters<IpcHandleListener>[0]
 type GitStatusSummarySource = Pick<
@@ -141,7 +142,10 @@ export async function registerDefaultTriadDagRunIpcHandlers(
       }
       const listed = await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER)
       const match = listed.worktrees.find((worktree) => worktree.id === worktreeId)
-      return match?.path ?? null
+      if (match !== undefined) {
+        return match.path
+      }
+      return resolveTriadFolderWorkspacePath(worktreeId, runtime.listFolderWorkspaces())
     },
     readGitStatus: (worktreePath) => getStatus(worktreePath, { includeLineStats: true })
   })

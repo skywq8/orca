@@ -18,11 +18,7 @@ import {
   type TriadPhase2IpcHandleChannel,
   type TriadSendThreadMentionPayload
 } from '../../shared/triad-studio/triad-phase2-channels'
-import type {
-  TriadGuardResult,
-  TriadRoleMap,
-  TriadStageStatus
-} from '../../shared/triad-studio/triad-types'
+import type { TriadGuardResult, TriadRoleMap } from '../../shared/triad-studio/triad-types'
 import {
   executeTriadDagStep,
   TRIAD_DAG_RUNTIME_STATUSES,
@@ -31,6 +27,7 @@ import {
 import type { TriadDagStore } from './triad-dag-store'
 import { dispatchTriadMentions, type TriadMentionDeliverToTarget } from './triad-mention-dispatcher'
 import type { createTriadPhase2DefaultRuntime as createTriadPhase2DefaultRuntimeType } from './triad-phase2-default-runtime'
+import { parseOptionalTriadProjectId } from './triad-project-worktree-target'
 import type { TriadThreadStore } from './triad-thread-store'
 
 type TriadPhase2IpcEvent = Parameters<IpcHandleListener>[0]
@@ -56,7 +53,7 @@ const invalidMentionPayload = (persistenceError: string): TriadSendThreadMention
   message: null,
   persistenceError
 })
-const isStageStatus = (v: unknown): v is TriadStageStatus =>
+const isStageStatus = (v: unknown): v is TriadDagNodeRuntimePayload['status'] =>
   TRIAD_DAG_RUNTIME_STATUSES.some((status) => status === v)
 const DELIVERY_STATUS_LIST =
   'journaled queued handed-to-terminal pending-timeout not-delivered unconfirmed refused cancelled'
@@ -173,7 +170,8 @@ export function registerTriadPhase2IpcHandlers(
     const template = raw.template
     const states = parseRuntimeStates(raw.states)
     const approvedGateIds = parseStringArray(raw.approvedGateIds)
-    if (!isDagTemplate(template) || !states || !approvedGateIds) {
+    const projectId = parseOptionalTriadProjectId(raw.projectId)
+    if (!isDagTemplate(template) || !states || !approvedGateIds || !projectId.ok) {
       return badPayload('Invalid runDagStep payload.')
     }
     const roles = await deps.getRoles()
@@ -181,18 +179,18 @@ export function registerTriadPhase2IpcHandlers(
     return executeTriadDagStep({
       template,
       runId: raw.runId,
+      ...(projectId.projectId === undefined ? {} : { projectId: projectId.projectId }),
       roles,
       states,
       approvedGateIds,
       runner: deps.runDagNode
     })
   })
-  registerTrustedHandle(TRIAD_PHASE2_IPC_CHANNELS.listThreads, (_event, raw) => {
-    if (typeof raw !== 'string') {
-      return badPayload('Invalid listThreads payload.')
-    }
-    return deps.threadStore.listThreads(raw)
-  })
+  registerTrustedHandle(TRIAD_PHASE2_IPC_CHANNELS.listThreads, (_event, raw) =>
+    typeof raw === 'string'
+      ? deps.threadStore.listThreads(raw)
+      : badPayload('Invalid listThreads payload.')
+  )
   registerTrustedHandle(TRIAD_PHASE2_IPC_CHANNELS.createThread, (_event, raw) => {
     if (
       !isRecord(raw) ||
@@ -209,12 +207,11 @@ export function registerTriadPhase2IpcHandlers(
       now: Date.now()
     })
   })
-  registerTrustedHandle(TRIAD_PHASE2_IPC_CHANNELS.readThreadMessages, (_event, raw) => {
-    if (typeof raw !== 'string') {
-      return badPayload('Invalid readThreadMessages payload.')
-    }
-    return deps.threadStore.readMessages(raw)
-  })
+  registerTrustedHandle(TRIAD_PHASE2_IPC_CHANNELS.readThreadMessages, (_event, raw) =>
+    typeof raw === 'string'
+      ? deps.threadStore.readMessages(raw)
+      : badPayload('Invalid readThreadMessages payload.')
+  )
   registerTrustedHandle(TRIAD_PHASE2_IPC_CHANNELS.sendThreadMention, async (_event, raw) => {
     if (
       !isRecord(raw) ||
@@ -242,7 +239,7 @@ export function registerTriadPhase2IpcHandlers(
       return invalidMentionPayload(`${dispatched.code}: ${dispatched.message}`)
     }
     const outcome = dispatched.value
-    const payload: TriadSendThreadMentionPayload = {
+    return {
       mentions: outcome.mentions,
       dispatches: outcome.dispatches,
       message: outcome.message,
@@ -250,7 +247,6 @@ export function registerTriadPhase2IpcHandlers(
         ? {}
         : { persistenceError: outcome.persistenceError })
     }
-    return payload
   })
   registerTrustedHandle(TRIAD_PHASE2_IPC_CHANNELS.deleteThread, (_event, raw) => {
     if (
