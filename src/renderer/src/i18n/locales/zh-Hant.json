@@ -36763,7 +36763,13 @@
       "selectProject": "選擇專案",
       "kindFolder": "資料夾",
       "kindGit": "Git",
-      "toggleConfig": "切換 Triad 設定"
+      "toggleConfig": "切換 Triad 設定",
+      "addProject": "新增專案",
+      "newChat": "新增對話",
+      "newTriadChat": "新增 Triad 群組對話",
+      "newTriadChatHint": "多模型 Triad 討論",
+      "newOrcaChat": "新增 Orca 工作區對話",
+      "newOrcaChatHint": "開啟 Orca 輸入框"
     },
     "dag": {
       "nodeId": "節點 ID",
@@ -36893,7 +36899,10 @@
       "setDefault": "設為預設",
       "tabExport": "匯出",
       "tabImport": "匯入",
-      "tags": "標籤（以逗號分隔）"
+      "tags": "標籤（以逗號分隔）",
+      "currentProjectBadge": "目前專案",
+      "bindToProject": "設為目前專案編排組",
+      "unbindFromProject": "解除與專案綁定"
     },
     "runHistory": {
       "completedNodes": "{{done}}/{{total}} 個節點已完成",
@@ -36916,6 +36925,18 @@
     "diff": {
       "files": "{{count}} 個檔案",
       "openInOrca": "在 Orca 中開啟 Diff"
+    },
+    "bootstrap": {
+      "barAria": "專案編排組設定",
+      "unbound": "{{project}} 尚未綁定專屬編排組。",
+      "applyAndBind": "套用並綁定編排組",
+      "newTeam": "新增專屬隊伍",
+      "dismiss": "關閉提示"
+    },
+    "binding": {
+      "errorInvalidProject": "專案 ID 為必填項。",
+      "errorProjectIdTooLong": "專案 ID 最多 {{max}} 個字元。",
+      "errorTooManyProjects": "一個編排組最多可綁定 {{max}} 個專案。"
     }
   },
   "agentHooks": {

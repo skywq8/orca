@@ -44,12 +44,17 @@ export type TriadWorkflowSidebarProps = {
   onImportPlaybook: () => void
   onSetDefaultPlaybook: (templateId: string) => void
   onDeleteTemplate: (templateId: string) => void
+  currentProjectId?: string | undefined
+  boundProjectId?: string | undefined
+  onBindToProject?: ((templateId: string, projectId: string) => void) | undefined
+  onUnbindFromProject?: ((templateId: string, projectId: string) => void) | undefined
 }
 
 export function TriadWorkflowSidebar(props: TriadWorkflowSidebarProps): React.JSX.Element {
   const { template, detectedAgents, roles, onCollapseSidebar } = props
   const { onSelectTemplate, onNewTemplate, onDuplicateTemplate, onEditPlaybook } = props
   const { onExportPlaybook, onImportPlaybook, onSetDefaultPlaybook, onDeleteTemplate } = props
+  const { currentProjectId, boundProjectId, onBindToProject, onUnbindFromProject } = props
   const t = useTranslate()
   const [query, setQuery] = useState('')
   const [builtinOverride, setBuiltinOverride] = useState<boolean | null>(null)
@@ -105,6 +110,10 @@ export function TriadWorkflowSidebar(props: TriadWorkflowSidebarProps): React.JS
         onExport={onExportPlaybook}
         onSetDefault={savedCard ? onSetDefaultPlaybook : undefined}
         onDelete={savedCard ? onDeleteTemplate : undefined}
+        currentProjectId={currentProjectId}
+        boundProjectId={boundProjectId}
+        onBindToProject={onBindToProject}
+        onUnbindFromProject={onUnbindFromProject}
       />
     </li>
   )

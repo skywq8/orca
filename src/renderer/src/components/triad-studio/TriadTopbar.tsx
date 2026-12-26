@@ -1,5 +1,6 @@
 import { PanelLeft, Settings2, SlidersHorizontal } from 'lucide-react'
 import { hasCustomTitleBar } from '@/app-shell/chrome/app-window-chrome'
+import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -12,6 +13,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { TriadLanguageSelect } from './TriadLanguageSelect'
 import { TriadModeSwitch } from './TriadModeSwitch'
+import { TriadProjectMenuActions } from './TriadProjectMenuActions'
 import { TriadQuotaRibbon } from './TriadQuotaRibbon'
 import type { TriadProjectOption } from './triad-studio-selectors'
 
@@ -24,6 +26,9 @@ export type TriadTopbarProps = {
   onToggleConfig: () => void
   onOpenRunSidebar: () => void
   onToggleSidebar?: (() => void) | undefined
+  onOpenAddProjectRequest?: ((request: AddRepoDialogEntryRequest) => void) | undefined
+  onNewTriadDiscuss?: (() => void) | undefined
+  onNewOrcaChat?: (() => void) | undefined
 }
 
 export function TriadTopbar({
@@ -34,9 +39,22 @@ export function TriadTopbar({
   configOpen,
   onToggleConfig,
   onOpenRunSidebar,
-  onToggleSidebar
+  onToggleSidebar,
+  onOpenAddProjectRequest,
+  onNewTriadDiscuss,
+  onNewOrcaChat
 }: TriadTopbarProps): React.JSX.Element {
   const t = useTranslate()
+  const projectActions =
+    onOpenAddProjectRequest !== undefined &&
+    onNewTriadDiscuss !== undefined &&
+    onNewOrcaChat !== undefined ? (
+      <TriadProjectMenuActions
+        onOpenAddProjectRequest={onOpenAddProjectRequest}
+        onNewTriadDiscuss={onNewTriadDiscuss}
+        onNewOrcaChat={onNewOrcaChat}
+      />
+    ) : null
   const sidebarLabel =
     onToggleSidebar === undefined
       ? t('triad.topbar.openRuns', 'Open Triad runs')
@@ -84,6 +102,7 @@ export function TriadTopbar({
             ))}
           </SelectContent>
         </Select>
+        {projectActions}
       </div>
 
       <div className="right-sidebar-header-no-drag ml-auto flex shrink-0 items-center gap-2">

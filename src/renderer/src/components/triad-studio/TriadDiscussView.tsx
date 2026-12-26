@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import * as DialogUI from '@/components/ui/dialog'
@@ -85,12 +85,20 @@ type Props = {
   selectedProject: TriadProjectOption | null
   detectedAgents: readonly string[]
   onPromoteToFlow?: (goal: string) => void
+  focusTitleSignal?: number | undefined
 }
 
 export function TriadDiscussView(props: Props): React.JSX.Element {
-  const { selectedProject, detectedAgents, onPromoteToFlow } = props
+  const { selectedProject, detectedAgents, onPromoteToFlow, focusTitleSignal } = props
   const t = useTranslate()
   const locale = useIntlLocale()
+  const titleInputRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (focusTitleSignal === undefined || focusTitleSignal <= 0) {
+      return
+    }
+    titleInputRef.current?.focus()
+  }, [focusTitleSignal])
   const threads = useTriadPhase2Store((s) => s.threads)
   const archiveHint = useTriadPhase2Store((s) => s.archiveHint)
   const threadsOk = useTriadPhase2Store((s) => s.threadsOk)
@@ -255,6 +263,7 @@ export function TriadDiscussView(props: Props): React.JSX.Element {
               <h3 className={H3}>{t('triad.discuss.threadsHeading', 'Threads')}</h3>
               <div className="min-w-36 flex-1 sm:max-w-60">
                 <Input
+                  ref={titleInputRef}
                   value={newTitle}
                   disabled={busy}
                   aria-label={t('triad.discuss.threadTitle', 'Thread title')}

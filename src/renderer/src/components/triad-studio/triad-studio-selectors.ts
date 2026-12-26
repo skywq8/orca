@@ -2,9 +2,11 @@ import type {
   ProviderRateLimits,
   RateLimitState
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { TRIAD_DEFAULT_AGENT_PRIORITY } from '../../../../shared/triad-studio/triad-channels'
+import type { TriadDagTemplate } from '../../../../shared/triad-studio/triad-dag-contract'
 import { mapRateLimitToTriadQuotaSummary } from '../../../../shared/triad-studio/triad-quota-mapper'
 import type {
   TriadQuotaSummary,
@@ -18,10 +20,16 @@ export type TriadProjectOption = {
   label: string
   workspaceKind: TriadWorkspaceKind
   path: string
+  source?: 'repo' | 'folder-workspace'
+  projectGroupId?: string
+  executionHostId?: ExecutionHostId | null
 }
 
 export type TriadProjectRepoSource = Pick<Repo, 'id' | 'displayName' | 'path' | 'kind'>
-export type TriadFolderWorkspaceSource = Pick<FolderWorkspace, 'id' | 'name' | 'folderPath'>
+export type TriadFolderWorkspaceSource = Pick<FolderWorkspace, 'id' | 'name' | 'folderPath'> & {
+  projectGroupId?: string
+  executionHostId?: ExecutionHostId | null
+}
 
 export type TriadQuotaReadings = Pick<
   RateLimitState,
@@ -48,7 +56,8 @@ export function buildTriadProjectOptions(
       id: repo.id,
       label: repo.displayName,
       workspaceKind: repo.kind === 'folder' ? 'folder' : 'git',
-      path: repo.path
+      path: repo.path,
+      source: 'repo'
     })
   }
   for (const folder of folderWorkspaces) {
@@ -56,10 +65,41 @@ export function buildTriadProjectOptions(
       id: folder.id,
       label: folder.name,
       workspaceKind: 'folder',
-      path: folder.folderPath
+      path: folder.folderPath,
+      source: 'folder-workspace',
+      ...(folder.projectGroupId !== undefined ? { projectGroupId: folder.projectGroupId } : {}),
+      ...(folder.executionHostId !== undefined ? { executionHostId: folder.executionHostId } : {})
     })
   }
   return options.sort(compareTriadProjectOptions)
+}
+
+export function buildNewOrcaComposerModalData(project: TriadProjectOption | null): {
+  initialRepoId?: string
+  initialProjectGroupId?: string
+} {
+  if (project === null) {
+    return {}
+  }
+  if (project.source === 'folder-workspace') {
+    const groupId = project.projectGroupId?.trim()
+    return groupId ? { initialProjectGroupId: groupId } : {}
+  }
+  return { initialRepoId: project.id }
+}
+
+export function mergeTriadPlaybookPool(
+  builtin: readonly TriadDagTemplate[],
+  saved: readonly TriadDagTemplate[]
+): TriadDagTemplate[] {
+  const merged = new Map<string, TriadDagTemplate>()
+  for (const template of builtin) {
+    merged.set(template.id, template)
+  }
+  for (const template of saved) {
+    merged.set(template.id, template)
+  }
+  return [...merged.values()]
 }
 
 export function resolveSelectedTriadProject(

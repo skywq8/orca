@@ -36811,7 +36811,13 @@
       "selectProject": "Select project",
       "kindFolder": "Folder",
       "kindGit": "Git",
-      "toggleConfig": "Toggle Triad configuration"
+      "toggleConfig": "Toggle Triad configuration",
+      "addProject": "Add project",
+      "newChat": "New chat",
+      "newTriadChat": "New Triad group chat",
+      "newTriadChatHint": "Multi-model Triad discussion",
+      "newOrcaChat": "New Orca workspace chat",
+      "newOrcaChatHint": "Opens the Orca composer"
     },
     "dag": {
       "nodeId": "Node id",
@@ -36941,7 +36947,10 @@
       "setDefault": "Set default",
       "tabExport": "Export",
       "tabImport": "Import",
-      "tags": "Tags (comma-separated)"
+      "tags": "Tags (comma-separated)",
+      "currentProjectBadge": "Current project",
+      "bindToProject": "Set as current project playbook",
+      "unbindFromProject": "Unbind from project"
     },
     "runHistory": {
       "completedNodes": "{{done}}/{{total}} nodes completed",
@@ -36964,6 +36973,18 @@
     "diff": {
       "files": "{{count}} files",
       "openInOrca": "Open diff in Orca"
+    },
+    "bootstrap": {
+      "barAria": "Project playbook setup",
+      "unbound": "{{project}} has no dedicated playbook yet.",
+      "applyAndBind": "Apply & bind playbook",
+      "newTeam": "New dedicated team",
+      "dismiss": "Dismiss"
+    },
+    "binding": {
+      "errorInvalidProject": "Project id is required.",
+      "errorProjectIdTooLong": "Project ids must be at most {{max}} characters.",
+      "errorTooManyProjects": "A playbook can be bound to at most {{max}} projects."
     }
   },
   "agentHooks": {

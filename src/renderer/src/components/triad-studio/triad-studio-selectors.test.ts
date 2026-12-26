@@ -3,11 +3,14 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { TriadDagTemplate } from '../../../../shared/triad-studio/triad-dag-contract'
 import type { TriadRoleAssignment } from '../../../../shared/triad-studio/triad-types'
 import {
+  buildNewOrcaComposerModalData,
   buildTriadProjectOptions,
   buildTriadQuotaSummaries,
   formatRoleSummary,
+  mergeTriadPlaybookPool,
   normalizeDetectedAgents,
   resolveSelectedTriadProject
 } from './triad-studio-selectors'
@@ -35,6 +38,10 @@ function reading(
   }
 }
 
+function dag(id: string, name: string): TriadDagTemplate {
+  return { version: 1, id, name, maxConcurrency: 1, nodes: [] }
+}
+
 const emptyRateLimits = { antigravity: null, claude: null, codex: null, deepseek: null }
 
 describe('buildTriadProjectOptions', () => {
@@ -45,15 +52,80 @@ describe('buildTriadProjectOptions', () => {
         { id: 'r-folder', displayName: 'Alpha', path: '/work/alpha', kind: 'folder' },
         { id: 'r-git2', displayName: 'Alpha', path: '/work/alpha-git', kind: 'git' }
       ],
-      [{ id: 'fw-1', name: 'Beta', folderPath: '/folders/beta' }]
+      [
+        {
+          id: 'fw-1',
+          name: 'Beta',
+          folderPath: '/folders/beta',
+          projectGroupId: 'grp-beta',
+          executionHostId: 'runtime:beta'
+        }
+      ]
     )
 
     expect(options).toEqual([
-      { id: 'r-folder', label: 'Alpha', workspaceKind: 'folder', path: '/work/alpha' },
-      { id: 'r-git2', label: 'Alpha', workspaceKind: 'git', path: '/work/alpha-git' },
-      { id: 'fw-1', label: 'Beta', workspaceKind: 'folder', path: '/folders/beta' },
-      { id: 'r-git', label: 'Zeta', workspaceKind: 'git', path: '/work/zeta' }
+      {
+        id: 'r-folder',
+        label: 'Alpha',
+        workspaceKind: 'folder',
+        path: '/work/alpha',
+        source: 'repo'
+      },
+      {
+        id: 'r-git2',
+        label: 'Alpha',
+        workspaceKind: 'git',
+        path: '/work/alpha-git',
+        source: 'repo'
+      },
+      {
+        id: 'fw-1',
+        label: 'Beta',
+        workspaceKind: 'folder',
+        path: '/folders/beta',
+        source: 'folder-workspace',
+        projectGroupId: 'grp-beta',
+        executionHostId: 'runtime:beta'
+      },
+      {
+        id: 'r-git',
+        label: 'Zeta',
+        workspaceKind: 'git',
+        path: '/work/zeta',
+        source: 'repo'
+      }
     ])
+  })
+})
+
+describe('buildNewOrcaComposerModalData', () => {
+  it('routes repos and folder workspaces to the matching composer field', () => {
+    const options = buildTriadProjectOptions(
+      [{ id: 'r-git', displayName: 'Repo', path: '/work/repo', kind: 'git' }],
+      [
+        { id: 'fw-1', name: 'Grouped', folderPath: '/folders/grouped', projectGroupId: 'grp-1' },
+        { id: 'fw-2', name: 'Loose', folderPath: '/folders/loose' }
+      ]
+    )
+    const byId = (id: string) => options.find((item) => item.id === id) ?? null
+
+    expect(buildNewOrcaComposerModalData(byId('r-git'))).toEqual({ initialRepoId: 'r-git' })
+    expect(buildNewOrcaComposerModalData(byId('fw-1'))).toEqual({
+      initialProjectGroupId: 'grp-1'
+    })
+    expect(buildNewOrcaComposerModalData(byId('fw-2'))).toEqual({})
+    expect(buildNewOrcaComposerModalData(null)).toEqual({})
+  })
+})
+
+describe('mergeTriadPlaybookPool', () => {
+  it('deduplicates by id and lets saved playbooks override built-ins', () => {
+    const builtin = [dag('a', 'Builtin A'), dag('b', 'Builtin B')]
+    const saved = [dag('b', 'Saved B'), dag('c', 'Saved C')]
+
+    expect(mergeTriadPlaybookPool(builtin, saved).map((item) => `${item.id}:${item.name}`)).toEqual(
+      ['a:Builtin A', 'b:Saved B', 'c:Saved C']
+    )
   })
 })
 

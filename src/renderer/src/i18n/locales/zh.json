@@ -36780,7 +36780,13 @@
       "selectProject": "选择项目",
       "kindFolder": "文件夹",
       "kindGit": "Git",
-      "toggleConfig": "切换 Triad 配置"
+      "toggleConfig": "切换 Triad 配置",
+      "addProject": "添加项目",
+      "newChat": "新建对话",
+      "newTriadChat": "新建 Triad 群聊",
+      "newTriadChatHint": "多模型 Triad 讨论",
+      "newOrcaChat": "新建 Orca 工作区对话",
+      "newOrcaChatHint": "打开 Orca 输入框"
     },
     "dag": {
       "nodeId": "节点 ID",
@@ -36910,7 +36916,10 @@
       "setDefault": "设为默认",
       "tabExport": "导出",
       "tabImport": "导入",
-      "tags": "标签（以逗号分隔）"
+      "tags": "标签（以逗号分隔）",
+      "currentProjectBadge": "当前项目",
+      "bindToProject": "设为当前项目编排组",
+      "unbindFromProject": "解除与项目绑定"
     },
     "runHistory": {
       "completedNodes": "{{done}}/{{total}} 个节点已完成",
@@ -36933,6 +36942,18 @@
     "diff": {
       "files": "{{count}} 个文件",
       "openInOrca": "在 Orca 中打开 Diff"
+    },
+    "bootstrap": {
+      "barAria": "项目编排组设置",
+      "unbound": "{{project}} 尚未绑定专属编排组。",
+      "applyAndBind": "套用并绑定编排组",
+      "newTeam": "新建专属队伍",
+      "dismiss": "关闭提示"
+    },
+    "binding": {
+      "errorInvalidProject": "项目 ID 不能为空。",
+      "errorProjectIdTooLong": "项目 ID 最多 {{max}} 个字符。",
+      "errorTooManyProjects": "一个编排组最多可绑定 {{max}} 个项目。"
     }
   },
   "agentHooks": {

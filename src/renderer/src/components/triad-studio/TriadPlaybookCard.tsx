@@ -1,4 +1,5 @@
-import { Copy, Download, MoreHorizontal, Pencil, Star, Trash2 } from 'lucide-react'
+import { Copy, Download, MoreHorizontal, Pencil, Pin, Star, Trash2, Unlink } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -57,11 +58,16 @@ export type TriadPlaybookCardProps = {
   onSetDefault?: ((templateId: string) => void) | undefined
   onEditPlaybook?: ((template: TriadDagTemplate, meta?: TriadPlaybookMeta) => void) | undefined
   onDelete?: ((templateId: string) => void) | undefined
+  currentProjectId?: string | undefined
+  boundProjectId?: string | undefined
+  onBindToProject?: ((templateId: string, projectId: string) => void) | undefined
+  onUnbindFromProject?: ((templateId: string, projectId: string) => void) | undefined
 }
 
 export function TriadPlaybookCard(props: TriadPlaybookCardProps): React.JSX.Element {
   const { template, meta, roles, active, onSelect, onDuplicate, onExport } = props
   const { onSetDefault, onEditPlaybook, onDelete } = props
+  const { currentProjectId, boundProjectId, onBindToProject, onUnbindFromProject } = props
   const t = useTranslate()
   const summary = summarizeTriadPlaybook(template)
   const counts = [
@@ -72,6 +78,7 @@ export function TriadPlaybookCard(props: TriadPlaybookCardProps): React.JSX.Elem
   const metaLine = tags.length > 0 ? `${counts} · ${tags.join(' ')}` : counts
   const flow = active ? roleFlowText(summary.roleSummaries, roles) : ''
   const isDefault = meta?.isDefault === true
+  const isBound = currentProjectId !== undefined && boundProjectId === template.id
   const defaultLabel = t('triad.playbook.defaultBadge', 'Default')
   const moreLabel = t('triad.playbook.more', 'More actions')
   const setDefaultLabel = t('triad.playbook.setDefault', 'Set default')
@@ -79,6 +86,9 @@ export function TriadPlaybookCard(props: TriadPlaybookCardProps): React.JSX.Elem
   const duplicateLabel = t('triad.playbook.duplicate', 'Duplicate')
   const exportLabel = t('triad.playbook.exportJson', 'Export JSON')
   const deleteLabel = t('triad.playbook.delete', 'Delete')
+  const boundLabel = t('triad.playbook.currentProjectBadge', 'Current project')
+  const bindLabel = t('triad.playbook.bindToProject', 'Set as current project playbook')
+  const unbindLabel = t('triad.playbook.unbindFromProject', 'Unbind from project')
   return (
     <article
       className={cn(
@@ -102,6 +112,11 @@ export function TriadPlaybookCard(props: TriadPlaybookCardProps): React.JSX.Elem
               <span title={defaultLabel} className="flex shrink-0 items-center">
                 <Star aria-hidden="true" className="size-3 fill-triad-beam text-triad-beam" />
               </span>
+            ) : null}
+            {isBound ? (
+              <Badge variant="compactOutline" className="shrink-0">
+                {boundLabel}
+              </Badge>
             ) : null}
           </span>
           <span className="mt-0.5 block truncate text-2xs text-triad-text-2">{metaLine}</span>
@@ -144,6 +159,23 @@ export function TriadPlaybookCard(props: TriadPlaybookCardProps): React.JSX.Elem
                 <Download aria-hidden="true" className="size-3.5" />
                 {exportLabel}
               </DropdownMenuItem>
+              {currentProjectId !== undefined && onBindToProject !== undefined ? (
+                <DropdownMenuItem
+                  disabled={isBound}
+                  onSelect={() => onBindToProject(template.id, currentProjectId)}
+                >
+                  <Pin aria-hidden="true" className="size-3.5" />
+                  {bindLabel}
+                </DropdownMenuItem>
+              ) : null}
+              {currentProjectId !== undefined && isBound && onUnbindFromProject !== undefined ? (
+                <DropdownMenuItem
+                  onSelect={() => onUnbindFromProject(template.id, currentProjectId)}
+                >
+                  <Unlink aria-hidden="true" className="size-3.5" />
+                  {unbindLabel}
+                </DropdownMenuItem>
+              ) : null}
               {onDelete === undefined ? null : (
                 <DropdownMenuItem variant="destructive" onSelect={() => onDelete(template.id)}>
                   <Trash2 aria-hidden="true" className="size-3.5" />
