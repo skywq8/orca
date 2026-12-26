@@ -3,8 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { IpcHandleListener, IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
+import type { TriadDagTemplate } from '../../shared/triad-studio/triad-dag-contract'
 import { TRIAD_PLAYBOOK_META_IPC_CHANNELS } from '../../shared/triad-studio/triad-playbook-channels'
 import { TriadUnauthorizedSenderError } from '../../shared/triad-studio/triad-ipc-guard'
+import { createTriadDagStore } from './triad-dag-store'
+import { deliverTriadInitialTurn } from './triad-dual-channel-delivery'
+import { resolveTriadNodeLaunchEnvelope } from './triad-launch-options'
 import { createTriadPlaybookMetaStore } from './triad-playbook-meta-store'
 import { registerTriadPlaybookMetaIpcHandlers } from './triad-playbook-meta-ipc'
 
@@ -221,5 +225,91 @@ describe('registerTriadPlaybookMetaIpcHandlers', () => {
     expect(await invoke(list)).toEqual({ ok: true, meta: { t1: meta }, warnings: [] })
     expect(await invoke(remove, { templateId: 't1' })).toEqual({ ok: true, value: {} })
     expect(await invoke(list)).toEqual({ ok: true, meta: {}, warnings: [] })
+  })
+})
+
+describe('triad project binding, DAG store, and chat options', () => {
+  it('converges duplicate bound projects on disk and steals bindings cleanly', async () => {
+    const dir = await makeTempDir('triad-meta-')
+    const file = join(dir, 'meta.json')
+    await writeFile(
+      file,
+      '{"a":{"boundProjectIds":["p1"],"updatedAt":1},"b":{"boundProjectIds":["p1","p2"],"description":"K"}}',
+      'utf8'
+    )
+    const store = createTriadPlaybookMetaStore(file)
+    const loaded = await store.loadMeta()
+    expect(loaded.meta.a).toEqual({ boundProjectIds: ['p1'], updatedAt: 1 })
+    expect(loaded.meta.b).toEqual({ boundProjectIds: ['p2'], description: 'K' })
+    expect(loaded.warnings).toContain('Duplicate bound project p1 found; removed from b.')
+    await store.saveMeta('new', { boundProjectIds: ['p1'], updatedAt: 3 })
+    expect(await store.loadMeta()).toEqual({
+      ok: true,
+      meta: {
+        b: { boundProjectIds: ['p2'], description: 'K' },
+        new: { boundProjectIds: ['p1'], updatedAt: 3 }
+      },
+      warnings: []
+    })
+  })
+
+  it('round-trips node execution fields through createTriadDagStore', async () => {
+    const dir = await makeTempDir('triad-dag-')
+    const store = createTriadDagStore(join(dir, 'dag.json'))
+    const template: TriadDagTemplate = JSON.parse(
+      '{"version":1,"id":"t1","name":"T1","maxConcurrency":1,"nodes":[{"id":"n1","label":"N","kind":"agent","agent":"claude","dependsOn":[],"permissionMode":"accept-edits","interactionMode":"plan"}]}'
+    )
+    await store.saveTemplate(template)
+    const loaded = await store.loadTemplates()
+    const node = loaded.templates.find((item) => item.id === 't1')?.nodes[0]
+    expect(node?.permissionMode).toBe('accept-edits')
+    expect(node?.interactionMode).toBe('plan')
+  })
+
+  const node: Parameters<typeof resolveTriadNodeLaunchEnvelope>[1] = {
+    agent: 'claude',
+    model: 'm1',
+    reasoningEffort: 'high',
+    permissionMode: 'accept-edits',
+    interactionMode: 'plan'
+  }
+
+  it('resolves and passes chatOptions from node settings', async () => {
+    const claude = resolveTriadNodeLaunchEnvelope('claude', node)
+    expect(claude.chatOptions).toEqual({
+      model: 'm1',
+      effort: 'high',
+      permissionMode: 'accept-edits',
+      interactionMode: 'plan'
+    })
+    expect(resolveTriadNodeLaunchEnvelope('dsh', node).chatOptions).toEqual({
+      model: 'm1',
+      effort: 'high',
+      permissionMode: 'ask',
+      interactionMode: 'plan'
+    })
+    expect(
+      resolveTriadNodeLaunchEnvelope('claude', { agent: 'c', model: 'm', permissionMode: 'own' })
+    ).toEqual({ launchOptions: { model: 'm' } })
+    const seen: unknown[] = []
+    await deliverTriadInitialTurn({
+      runtime: { getStructuredAgentSessionCreateSupport: async () => ({ supported: true }) },
+      worktreeId: 'wt',
+      agent: 'claude',
+      promptText: 'hi',
+      operationId: 'op',
+      attemptCount: 0,
+      surfaces: {
+        createStructuredSession: async (args) => {
+          seen.push(args.chatOptions)
+          return { sessionId: 's', handle: 'h', fence: 1 }
+        },
+        createTerminalAgent: async () => ({ handle: 't' })
+      },
+      ...resolveTriadNodeLaunchEnvelope('claude', node)
+    })
+    expect(seen).toEqual([
+      { model: 'm1', effort: 'high', permissionMode: 'accept-edits', interactionMode: 'plan' }
+    ])
   })
 })

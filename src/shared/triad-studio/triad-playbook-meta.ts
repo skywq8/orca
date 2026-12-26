@@ -5,6 +5,7 @@ import {
 } from './triad-dag-contract'
 import type { TriadDagNode, TriadDagTemplate } from './triad-dag-contract'
 import { validateTriadLoopEdges, validateTriadNodePosition } from './triad-workflow-graph'
+import * as binding from './triad-project-binding'
 
 export type PlaybookGuardResult<T> =
   | { ok: true; value: T }
@@ -20,6 +21,7 @@ export const TRIAD_PLAYBOOK_MAX_JSON_BYTES = 262144
 export type TriadPlaybookMeta = {
   description?: string
   tags?: string[]
+  boundProjectIds?: string[]
   isDefault?: boolean
   updatedAt?: number
 }
@@ -86,13 +88,18 @@ export function normalizeTriadPlaybookMeta(
   if (stamp !== undefined && (typeof stamp !== 'number' || !Number.isFinite(stamp) || stamp < 0)) {
     return invalid('playbook_invalid_updated_at')
   }
+  const bound = binding.normalizeTriadBoundProjectIds(value.boundProjectIds)
+  if (!bound.ok) {
+    return bound
+  }
   const out: TriadPlaybookMeta = {
     ...(desc ? { description: desc } : {}),
     ...(tags.length > 0 ? { tags } : {}),
+    ...(bound.value !== undefined ? { boundProjectIds: bound.value } : {}),
     ...(rawDefault === true ? { isDefault: true } : {}),
     ...(typeof stamp === 'number' ? { updatedAt: stamp } : {})
   }
-  return Object.keys(out).length === 0 ? { ok: true, value: undefined } : { ok: true, value: out }
+  return { ok: true, value: binding.hasSubstantiveTriadPlaybookMeta(out) ? out : undefined }
 }
 
 const NODE_FIELDS = ['agent', 'model', 'reasoningEffort', 'roleLabel', 'promptTemplate'] as const
@@ -118,7 +125,11 @@ function decodeNode(raw: unknown): PlaybookGuardResult<TriadDagNode> {
   if (!position.ok) {
     return position
   }
-  const node: TriadDagNode = { id, label, kind, dependsOn: [...dependsOn] }
+  const execution = binding.validateTriadNodeExecutionFields(raw, id)
+  if (!execution.ok) {
+    return invalid('playbook_invalid_template')
+  }
+  const node: TriadDagNode = { id, label, kind, dependsOn: [...dependsOn], ...execution.value }
   for (const key of NODE_FIELDS) {
     const fieldValue = raw[key]
     if (typeof fieldValue === 'string') {

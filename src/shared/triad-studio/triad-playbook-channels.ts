@@ -1,5 +1,6 @@
 import { normalizeTriadPlaybookMeta } from './triad-playbook-meta'
 import type { PlaybookGuardResult, TriadPlaybookMeta } from './triad-playbook-meta'
+import { hasSubstantiveTriadPlaybookMeta } from './triad-project-binding'
 
 export const TRIAD_PLAYBOOK_META_IPC_CHANNELS = {
   listPlaybookMeta: 'triad:listPlaybookMeta',
@@ -53,7 +54,8 @@ export type TriadPlaybookMetaPreloadApi = {
 function cloneMeta(meta: TriadPlaybookMeta): TriadPlaybookMeta {
   return {
     ...meta,
-    ...(meta.tags !== undefined ? { tags: [...meta.tags] } : {})
+    ...(meta.tags !== undefined ? { tags: [...meta.tags] } : {}),
+    ...(meta.boundProjectIds !== undefined ? { boundProjectIds: [...meta.boundProjectIds] } : {})
   }
 }
 
@@ -79,22 +81,29 @@ export function applyTriadPlaybookMetaSave(
     return normalized
   }
   const nextMeta = normalized.value
+  const claimed = new Set(nextMeta?.boundProjectIds ?? [])
   const next: TriadPlaybookMetaMap = {}
   for (const [key, value] of Object.entries(map)) {
     if (key === id) {
       continue
     }
-    if (nextMeta?.isDefault === true && value.isDefault === true) {
-      const withoutDefault = cloneMeta(value)
-      delete withoutDefault.isDefault
-      if (Object.keys(withoutDefault).length > 0) {
-        next[key] = withoutDefault
-      }
-      continue
+    const copy = cloneMeta(value)
+    if (nextMeta?.isDefault === true && copy.isDefault === true) {
+      delete copy.isDefault
     }
-    next[key] = cloneMeta(value)
+    if (copy.boundProjectIds !== undefined && claimed.size > 0) {
+      const remaining = copy.boundProjectIds.filter((project) => !claimed.has(project))
+      if (remaining.length > 0) {
+        copy.boundProjectIds = remaining
+      } else {
+        delete copy.boundProjectIds
+      }
+    }
+    if (hasSubstantiveTriadPlaybookMeta(copy)) {
+      next[key] = copy
+    }
   }
-  if (nextMeta !== undefined) {
+  if (nextMeta !== undefined && hasSubstantiveTriadPlaybookMeta(nextMeta)) {
     next[id] = cloneMeta(nextMeta)
   }
   return { ok: true, value: next }
@@ -110,7 +119,7 @@ export function applyTriadPlaybookMetaDelete(
   }
   const next: TriadPlaybookMetaMap = {}
   for (const [key, value] of Object.entries(map)) {
-    if (key !== id) {
+    if (key !== id && hasSubstantiveTriadPlaybookMeta(value)) {
       next[key] = cloneMeta(value)
     }
   }

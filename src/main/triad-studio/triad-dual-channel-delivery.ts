@@ -47,6 +47,10 @@ function turnFail(status: TurnFailureStatus, reason: string): TriadDeliveryResol
   return { ...HALT, status, source: 'structured-turn', reason }
 }
 
+function retryEvidence(operationId: string, attemptCount: number): RetryEvidence {
+  return { hasIdempotentOperationId: operationId.trim().length > 0, attemptCount }
+}
+
 export type TriadLaunchDeliveryInput = RetryEvidence & { outcome: string; messageId?: string }
 
 export function safeResolveLaunchDelivery(input: TriadLaunchDeliveryInput) {
@@ -158,6 +162,7 @@ export type TriadInitialTurnArgs = {
   attemptCount: number
   surfaces: AgentLaunchSurfaceFactory
   launchOptions?: Readonly<Record<string, string>>
+  chatOptions?: Readonly<Record<string, string>>
   signal?: AbortSignal
 }
 
@@ -166,10 +171,7 @@ export async function deliverTriadInitialTurn(
 ): Promise<TriadDeliveryOutcome> {
   const { runtime, worktreeId, agent, promptText, operationId, attemptCount, surfaces, signal } =
     args
-  const evidence: RetryEvidence = {
-    hasIdempotentOperationId: operationId.trim().length > 0,
-    attemptCount
-  }
+  const evidence = retryEvidence(operationId, attemptCount)
   const support = await readStructuredCreateSupport(runtime, { worktreeId }, agent, false)
   let input: TriadLaunchDeliveryInput
   if (support?.supported === true) {
@@ -183,7 +185,11 @@ export async function deliverTriadInitialTurn(
       firstMessage !== undefined && trimmedOpId.length > 0
         ? { ...inputs, firstMessage: { ...firstMessage, clientMessageId: trimmedOpId } }
         : inputs
-    const seed = { ...turnInputs, ...(args.launchOptions ? { options: args.launchOptions } : {}) }
+    const extras = {
+      ...(args.launchOptions ? { options: args.launchOptions } : {}),
+      ...(args.chatOptions ? { chatOptions: args.chatOptions } : {})
+    }
+    const seed = { ...turnInputs, ...extras }
     try {
       const created = await surfaces.createStructuredSession({ worktreeId, agent, ...seed })
       input =
@@ -268,15 +274,11 @@ function structuredInput(
     return { kind: 'queued', clientMessageId: outcome.clientMessageId, elapsedMs, budgetMs }
   }
   const { submission } = outcome
-  return {
-    kind: 'sent',
-    clientMessageId: outcome.clientMessageId,
-    elapsedMs,
-    budgetMs,
-    ...(submission === undefined
+  const extra =
+    submission === undefined
       ? {}
-      : { submission: { dispatchState: submission.dispatchState, reason: submission.reason } })
-  }
+      : { submission: { dispatchState: submission.dispatchState, reason: submission.reason } }
+  return { kind: 'sent', clientMessageId: outcome.clientMessageId, elapsedMs, budgetMs, ...extra }
 }
 
 export async function sendTriadFollowUpTurn(
@@ -310,9 +312,6 @@ export async function sendTriadFollowUpTurn(
     }
   }
   const resolution = safeResolveStructuredTurnDelivery(input)
-  const evidence: RetryEvidence = {
-    hasIdempotentOperationId: args.operationId.trim().length > 0,
-    attemptCount: args.attemptCount
-  }
+  const evidence = retryEvidence(args.operationId, args.attemptCount)
   return { ...resolution, canAutoRetry: canAutoRetryTriadDelivery(resolution, evidence) }
 }

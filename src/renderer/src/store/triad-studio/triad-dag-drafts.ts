@@ -15,6 +15,8 @@ export type DagNodeDraft = {
   gateBefore: boolean
   maxRetries: string
   worktreePolicy: dag.TriadWorktreePolicy
+  permissionMode?: dag.TriadDagNode['permissionMode']
+  interactionMode?: dag.TriadDagNode['interactionMode']
 }
 
 export type DagTemplateDraft = {
@@ -47,7 +49,9 @@ export function toDagNodeDraft(node: dag.TriadDagNode): DagNodeDraft {
     promptTemplate: node.promptTemplate ?? '',
     gateBefore: node.gateBefore === true || node.kind === 'gate',
     maxRetries: String(node.maxRetries ?? 0),
-    worktreePolicy: node.worktreePolicy ?? dag.TRIAD_DEFAULT_WORKTREE_POLICY
+    worktreePolicy: node.worktreePolicy ?? dag.TRIAD_DEFAULT_WORKTREE_POLICY,
+    ...(node.permissionMode !== undefined ? { permissionMode: node.permissionMode } : {}),
+    ...(node.interactionMode !== undefined ? { interactionMode: node.interactionMode } : {})
   }
 }
 
@@ -84,7 +88,9 @@ export function toDagNode(node: DagNodeDraft): dag.TriadDagNode {
       .filter((part) => part.length > 0),
     gateBefore: node.kind === 'gate' || node.gateBefore,
     maxRetries: node.kind === 'agent' && node.maxRetries === '1' ? 1 : 0,
-    worktreePolicy: node.worktreePolicy
+    worktreePolicy: node.worktreePolicy,
+    ...(node.permissionMode !== undefined ? { permissionMode: node.permissionMode } : {}),
+    ...(node.interactionMode !== undefined ? { interactionMode: node.interactionMode } : {})
   }
 }
 

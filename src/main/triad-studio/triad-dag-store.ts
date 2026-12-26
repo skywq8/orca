@@ -15,6 +15,7 @@ import {
   validateTriadLoopEdges,
   validateTriadNodePosition
 } from '../../shared/triad-studio/triad-workflow-graph'
+import { validateTriadNodeExecutionFields } from '../../shared/triad-studio/triad-project-binding'
 
 export type TriadDagTemplatesLoadResult = {
   ok: boolean
@@ -92,7 +93,12 @@ function readDagNode(value: unknown): TriadDagNode | null {
   if (!checkedPosition.ok) {
     return null
   }
+  const execution = validateTriadNodeExecutionFields(value, id)
+  if (!execution.ok) {
+    return null
+  }
   const node: TriadDagNode = { id, label, kind, dependsOn: [...dependsOn] }
+  Object.assign(node, execution.value)
   if (agent !== undefined) {
     node.agent = agent
   }

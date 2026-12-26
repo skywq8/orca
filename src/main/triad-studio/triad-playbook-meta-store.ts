@@ -13,6 +13,7 @@ import {
   normalizeTriadPlaybookMeta,
   type PlaybookGuardResult
 } from '../../shared/triad-studio/triad-playbook-meta'
+import { hasSubstantiveTriadPlaybookMeta } from '../../shared/triad-studio/triad-project-binding'
 
 type MetaGuard = PlaybookGuardResult<TriadPlaybookMetaMap>
 
@@ -53,6 +54,7 @@ function parseMeta(raw: string): TriadPlaybookMetaListResult {
   const meta: TriadPlaybookMetaMap = {}
   const warnings: string[] = []
   let defaultSeen = false
+  const seenBoundProjects = new Set<string>()
   for (const [rawId, rawMeta] of Object.entries(data)) {
     const id = rawId.trim()
     if (id.length === 0) {
@@ -72,14 +74,28 @@ function parseMeta(raw: string): TriadPlaybookMetaListResult {
       if (defaultSeen) {
         delete value.isDefault
         warnings.push(`Multiple default playbooks found; removed default flag from ${id}.`)
-        if (Object.keys(value).length === 0) {
-          continue
-        }
       } else {
         defaultSeen = true
       }
     }
-    meta[id] = value
+    if (value.boundProjectIds !== undefined) {
+      const kept = value.boundProjectIds.filter((projectId) => {
+        if (!seenBoundProjects.has(projectId)) {
+          seenBoundProjects.add(projectId)
+          return true
+        }
+        warnings.push(`Duplicate bound project ${projectId} found; removed from ${id}.`)
+        return false
+      })
+      if (kept.length > 0) {
+        value.boundProjectIds = kept
+      } else {
+        delete value.boundProjectIds
+      }
+    }
+    if (hasSubstantiveTriadPlaybookMeta(value)) {
+      meta[id] = value
+    }
   }
   return { ok: true, meta, warnings }
 }

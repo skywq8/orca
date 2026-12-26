@@ -14,7 +14,7 @@ import {
   type TriadDeliveryRuntime
 } from './triad-dual-channel-delivery'
 import type { TriadLiveSessionBridge } from './triad-live-event-bus'
-import { buildTriadLaunchOptions, resolveNodeModelOptions } from './triad-launch-options'
+import { resolveTriadNodeLaunchEnvelope } from './triad-launch-options'
 import type {
   TriadMentionDeliverToTarget,
   TriadMentionTargetRequest
@@ -207,10 +207,7 @@ export function createTriadLiveRuntime(deps: TriadLiveRuntimeDeps): TriadLiveRun
       capture.value = value
     })
     const roles = deps.getRoles === undefined ? null : await deps.getRoles().catch(() => null)
-    const launchOptions =
-      roles === null
-        ? buildTriadLaunchOptions(execution.node)
-        : resolveNodeModelOptions(execution.node, roles)
+    const envelope = resolveTriadNodeLaunchEnvelope(execution.agent, execution.node, roles)
     const outcome = await deliverTriadInitialTurn({
       runtime,
       worktreeId,
@@ -219,7 +216,7 @@ export function createTriadLiveRuntime(deps: TriadLiveRuntimeDeps): TriadLiveRun
       operationId: execution.operationId,
       attemptCount: execution.attemptCount,
       surfaces,
-      ...(launchOptions === undefined ? {} : { launchOptions })
+      ...envelope
     })
     const sessionId = capture.value?.kind === 'structured' ? capture.value.sessionId : undefined
     if (sessionId !== undefined) {

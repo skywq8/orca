@@ -5,6 +5,8 @@ import {
   validateTriadNodePosition
 } from './triad-workflow-graph'
 import type { TriadDagLoopEdge, TriadNodePosition } from './triad-workflow-graph'
+import { validateTriadNodeExecutionFields } from './triad-project-binding'
+import type { AgentPermissionChoice, AgentSessionInteractionMode } from './triad-project-binding'
 
 export type { TriadDagLoopEdge, TriadNodePosition } from './triad-workflow-graph'
 
@@ -39,6 +41,8 @@ export type TriadDagNode = {
   gateBefore?: boolean
   maxRetries?: number
   worktreePolicy?: TriadWorktreePolicy
+  permissionMode?: AgentPermissionChoice
+  interactionMode?: AgentSessionInteractionMode
 }
 
 export type TriadDagTemplate = {
@@ -79,11 +83,7 @@ function topologicalOrderOf(nodes: readonly TriadDagNode[]): string[] | null {
   }
   const queue: string[] = nodes.filter((node) => indegree.get(node.id) === 0).map((node) => node.id)
   const order: string[] = []
-  for (let index = 0; index < queue.length; index += 1) {
-    const id = queue[index]
-    if (id === undefined) {
-      continue
-    }
+  for (const id of queue) {
     order.push(id)
     for (const dependent of dependents.get(id) ?? []) {
       const next = (indegree.get(dependent) ?? 0) - 1
@@ -203,11 +203,16 @@ export function validateTriadDagTemplate(
     if (!position.ok) {
       return position
     }
+    const execution = validateTriadNodeExecutionFields(node, nodeId)
+    if (!execution.ok) {
+      return execution
+    }
     Object.assign(normalized, {
       ...(position.value !== undefined ? { position: position.value } : {}),
       ...(node.gateBefore !== undefined ? { gateBefore: node.gateBefore } : {}),
       ...(node.maxRetries !== undefined ? { maxRetries: node.maxRetries } : {}),
-      ...(node.worktreePolicy !== undefined ? { worktreePolicy: node.worktreePolicy } : {})
+      ...(node.worktreePolicy !== undefined ? { worktreePolicy: node.worktreePolicy } : {}),
+      ...execution.value
     })
     normalizedNodes.push(normalized)
   }
