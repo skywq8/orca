@@ -171,7 +171,8 @@ export function registerTriadPhase2IpcHandlers(
     const states = parseRuntimeStates(raw.states)
     const approvedGateIds = parseStringArray(raw.approvedGateIds)
     const projectId = parseOptionalTriadProjectId(raw.projectId)
-    if (!isDagTemplate(template) || !states || !approvedGateIds || !projectId.ok) {
+    const pinned = parseOptionalTriadProjectId(raw.pinnedWorktreeId)
+    if (!isDagTemplate(template) || !states || !approvedGateIds || !projectId.ok || !pinned.ok) {
       return badPayload('Invalid runDagStep payload.')
     }
     const roles = await deps.getRoles()
@@ -180,6 +181,7 @@ export function registerTriadPhase2IpcHandlers(
       template,
       runId: raw.runId,
       ...(projectId.projectId === undefined ? {} : { projectId: projectId.projectId }),
+      ...(pinned.projectId === undefined ? {} : { pinnedWorktreeId: pinned.projectId }),
       roles,
       states,
       approvedGateIds,

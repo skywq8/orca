@@ -5,11 +5,7 @@ import type * as phase2 from '../../../../shared/triad-studio/triad-phase2-chann
 import type { TriadGuardResult } from '../../../../shared/triad-studio/triad-types'
 import type { TriadLiveEventFrame } from '../../../../shared/triad-studio/triad-live-events'
 import type { TriadMarkManualNodeCompletedInput } from '../../../../shared/triad-studio/triad-live-bridge-contract'
-import {
-  deriveConfirmedFinishedNodes,
-  prepareTriadDagResumeStates,
-  type TriadDagRunRecord
-} from '../../../../shared/triad-studio/triad-dag-run-history'
+import type { TriadDagRunRecord } from '../../../../shared/triad-studio/triad-dag-run-history'
 import {
   applyTriadLiveEvent,
   describeTriadResult,
@@ -22,6 +18,14 @@ import {
   triadFailure,
   type TriadLiveSliceState
 } from './triad-live-state'
+import {
+  applyTriadMultiRunDagFrame,
+  hydrateTriadMultiRunRecord,
+  reconcileTriadMultiRunStep,
+  removeTriadMultiRun,
+  selectTriadRunLiveView,
+  type TriadMultiRunMap
+} from './triad-multi-run-state'
 
 export {
   createDagRowKey,
@@ -35,6 +39,7 @@ export {
 } from './triad-dag-drafts'
 
 type TriadPhase2State = TriadLiveSliceState & {
+  runsById: TriadMultiRunMap
   templates: dag.TriadDagTemplate[]
   dagWarnings: string[]
   dagPaused: boolean
@@ -48,6 +53,7 @@ type TriadPhase2State = TriadLiveSliceState & {
   saveTemplate: (template: dag.TriadDagTemplate) => Promise<TriadGuardResult<dag.TriadDagTemplate>>
   deleteTemplate: (templateId: string) => Promise<TriadGuardResult>
   runDagStep: (input: phase2.TriadDagRunStepInput) => Promise<phase2.TriadDagRunStepResult>
+  selectActiveDagRun: (runId: string | null) => void
   resetDagStates: () => void
   hydrateDagRun: (record: TriadDagRunRecord, resume: boolean) => void
   applyLiveEvent: (frame: TriadLiveEventFrame) => void
@@ -66,6 +72,7 @@ type TriadPhase2State = TriadLiveSliceState & {
 
 export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
   ...emptyTriadLiveSlice(),
+  runsById: {},
   templates: [],
   dagWarnings: [],
   dagPaused: false,
@@ -136,15 +143,26 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
             result.code ?? 'dag_step_failed',
             result.message ?? 'DAG step failed.'
           )
-      const dagStates = reconcile(get(), result.states, window.api?.triadLive !== undefined)
-      set((state) => ({
-        dagStates,
-        dagPaused: result.paused,
-        error,
-        ...(result.ok || state.activeDagRunId !== input.runId
-          ? {}
-          : { activeDagRunId: prevActiveRunId })
-      }))
+      const expectLiveCompletion = window.api?.triadLive !== undefined
+      set((state) => {
+        const multi = reconcileTriadMultiRunStep(state.runsById, {
+          runId: input.runId,
+          states: result.states,
+          paused: result.paused,
+          error,
+          expectLiveCompletion
+        })
+        if (state.activeDagRunId !== input.runId) {
+          return { runsById: multi.runsById }
+        }
+        return {
+          runsById: multi.runsById,
+          dagStates: reconcile(state, result.states, expectLiveCompletion),
+          dagPaused: result.paused,
+          error,
+          ...(result.ok ? {} : { activeDagRunId: prevActiveRunId })
+        }
+      })
       return result
     } catch (caught) {
       set((state) => ({
@@ -162,27 +180,30 @@ export const useTriadPhase2Store = create<TriadPhase2State>((set, get) => ({
     }
   },
 
-  resetDagStates: () => set({ ...emptyTriadLiveDagSlice(), dagPaused: false, error: null }),
+  selectActiveDagRun: (runId) =>
+    set((state) => ({ ...selectTriadRunLiveView(state.runsById, runId) })),
+
+  resetDagStates: () =>
+    set((state) => ({
+      ...emptyTriadLiveDagSlice(),
+      runsById: removeTriadMultiRun(state.runsById, state.activeDagRunId),
+      dagPaused: false,
+      error: null
+    })),
 
   hydrateDagRun: (record, resume) =>
-    set(() => {
-      const dagStates = resume
-        ? prepareTriadDagResumeStates(record.templateSnapshot, record.states)
-        : record.states.map((state) => ({ ...state }))
-      return {
-        dagStates,
-        liveFinishedNodes: deriveConfirmedFinishedNodes(dagStates),
-        nodeSummaries: { ...record.nodeSummaries },
-        nodeWorktreeIds: { ...record.nodeWorktreeIds },
-        nodeSessionIds: { ...record.nodeSessionIds },
-        liveDeltas: {},
-        activeDagRunId: record.runId,
-        dagPaused: record.status === 'paused',
-        error: null
-      }
+    set((state) => {
+      const { runsById, view } = hydrateTriadMultiRunRecord(state.runsById, record, resume)
+      return { ...view, runsById, liveDeltas: {}, activeDagRunId: record.runId }
     }),
 
-  applyLiveEvent: (frame) => set((state) => applyTriadLiveEvent(state, frame)),
+  applyLiveEvent: (frame) =>
+    set((state) => ({
+      ...applyTriadLiveEvent(state, frame),
+      ...(frame.kind === 'dag-node-updated'
+        ? { runsById: applyTriadMultiRunDagFrame(state.runsById, frame) }
+        : {})
+    })),
 
   subscribeLiveEvents: () =>
     window.api?.triadLive?.onLiveEvent((frame) => get().applyLiveEvent(frame)) ?? (() => {}),

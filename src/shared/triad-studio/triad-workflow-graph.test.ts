@@ -17,7 +17,10 @@ import type {
   TriadLoopEdgeCountMap,
   TriadLoopReworkResult
 } from './triad-workflow-graph'
-import { createTriadBuiltinWorkflowTemplates } from './triad-workflow-templates'
+import {
+  createTriadBuiltinWorkflowTemplates,
+  createTriadTierWorkflowTemplate
+} from './triad-workflow-templates'
 
 type ValueGuardResult<T> = { ok: true; value: T } | { ok: false; code: string; message: string }
 
@@ -369,7 +372,10 @@ describe('createTriadBuiltinWorkflowTemplates', () => {
     expect(first).not.toBe(second)
     expect(first.map((template) => template.id)).toEqual([
       'multi-role-review-flow',
-      'arena-compete-flow'
+      'arena-compete-flow',
+      't0-solo-flow',
+      't1-duo-flow',
+      't2-squad-flow'
     ])
     const validated = first.map((template) => dagValue(validateTriadDagTemplate(template)))
     for (const { template } of validated) {
@@ -409,5 +415,20 @@ describe('createTriadBuiltinWorkflowTemplates', () => {
       'Judge'
     ])
     expect(arena.template.loopEdges).toBeUndefined()
+
+    const t0 = dagValue(validateTriadDagTemplate(createTriadTierWorkflowTemplate('t0-solo')))
+    const t1 = dagValue(validateTriadDagTemplate(createTriadTierWorkflowTemplate('t1-duo')))
+    const t2 = dagValue(validateTriadDagTemplate(createTriadTierWorkflowTemplate('t2-squad')))
+    expect(t0.template.nodes.map((node) => node.id)).toEqual(['executor'])
+    expect(t1.template.nodes.map((node) => node.id)).toEqual(['executor', 'reviewer'])
+    expect(t1.template.loopEdges?.map((edge) => edge.id)).toEqual(['reviewer-rework'])
+    expect(t2.template.nodes.map((node) => node.id)).toEqual([
+      'planner',
+      'executor',
+      'red-team',
+      'auditor'
+    ])
+    expect(t2.template.nodes[0]?.interactionMode).toBe('plan')
+    expect(t2.template.nodes[1]?.gateBefore).toBe(true)
   })
 })

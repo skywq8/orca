@@ -49,6 +49,7 @@ export type TriadDagRunStepInput = {
   template: TriadDagTemplate
   runId: string
   projectId?: string
+  pinnedWorktreeId?: string
   states?: TriadDagNodeRuntimePayload[]
   approvedGateIds?: string[]
 }

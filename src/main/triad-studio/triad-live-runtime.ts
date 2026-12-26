@@ -164,23 +164,27 @@ export function createTriadLiveRuntime(deps: TriadLiveRuntimeDeps): TriadLiveRun
     if (runtime === null) {
       return failDagNode(execution, 'Orca runtime is not ready.')
     }
-    const target = await deps.resolveWorktreeTarget({
-      projectId: execution.projectId,
-      runId: execution.runId
-    })
-    if (target === null) {
-      return failDagNode(execution, 'No active worktree available for Triad live launch.')
-    }
-    const ensured = await ensurer.ensureWorktree({
-      target,
-      policy: execution.node.worktreePolicy ?? TRIAD_DEFAULT_WORKTREE_POLICY,
-      scopeKey: `run:${execution.runId}:${target.projectId}`,
-      name: `triad-${execution.runId}-${execution.node.id}`,
-      competitorId: execution.node.id,
-      agent: execution.agent
-    })
-    if (!ensured.ok) {
-      return failDagNode(execution, ensured.message)
+    let worktreeId = execution.pinnedWorktreeId?.trim() ?? ''
+    if (worktreeId.length === 0) {
+      const target = await deps.resolveWorktreeTarget({
+        projectId: execution.projectId,
+        runId: execution.runId
+      })
+      if (target === null) {
+        return failDagNode(execution, 'No active worktree available for Triad live launch.')
+      }
+      const ensured = await ensurer.ensureWorktree({
+        target,
+        policy: execution.node.worktreePolicy ?? TRIAD_DEFAULT_WORKTREE_POLICY,
+        scopeKey: `run:${execution.runId}:${target.projectId}`,
+        name: `triad-${execution.runId}-${execution.node.id}`,
+        competitorId: execution.node.id,
+        agent: execution.agent
+      })
+      if (!ensured.ok) {
+        return failDagNode(execution, ensured.message)
+      }
+      worktreeId = ensured.worktreeId
     }
     const baseFactory = deps.createSurfaceFactory(toTriadHostOperationId(execution.operationId))
     if (baseFactory === null) {
@@ -192,7 +196,7 @@ export function createTriadLiveRuntime(deps: TriadLiveRuntimeDeps): TriadLiveRun
     const envelope = resolveTriadNodeLaunchEnvelope(execution.agent, execution.node, roles)
     const outcome = await deliverTriadInitialTurn({
       runtime,
-      worktreeId: ensured.worktreeId,
+      worktreeId,
       agent: execution.agent,
       promptText: buildNodePrompt(deps, execution),
       operationId: execution.operationId,
@@ -209,7 +213,7 @@ export function createTriadLiveRuntime(deps: TriadLiveRuntimeDeps): TriadLiveRun
         label: execution.node.label,
         attemptCount: execution.attemptCount,
         operationId: execution.operationId,
-        worktreeId: ensured.worktreeId,
+        worktreeId,
         deliveryStatus: outcome.status
       })
     }
@@ -224,7 +228,7 @@ export function createTriadLiveRuntime(deps: TriadLiveRuntimeDeps): TriadLiveRun
       attemptCount: execution.attemptCount,
       deliveryStatus: outcome.status,
       operationId: execution.operationId,
-      worktreeId: ensured.worktreeId,
+      worktreeId,
       ...(sessionId === undefined ? {} : { sessionId }),
       ...(outcome.reason === undefined ? {} : { reason: outcome.reason })
     })

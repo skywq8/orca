@@ -36,6 +36,7 @@ export type TriadDagNodeExecution = {
   operationId: string
   attemptCount: number
   projectId?: string
+  pinnedWorktreeId?: string
 }
 
 export type TriadDagNodeRunner = (
@@ -46,6 +47,7 @@ export type TriadDagStepArgs = {
   template: TriadDagTemplate
   runId: string
   projectId?: string
+  pinnedWorktreeId?: string
   roles: TriadRoleMap
   states?: readonly TriadDagNodeRuntime[]
   approvedGateIds?: readonly string[]
@@ -126,28 +128,27 @@ function toInitialStates(
 }
 
 async function runDagNode(
-  runId: string,
+  ctx: Pick<TriadDagStepArgs, 'runId' | 'runner' | 'projectId' | 'pinnedWorktreeId'>,
   node: TriadDagNode,
   agent: string,
-  state: TriadDagNodeRuntime,
-  runner: TriadDagNodeRunner,
-  projectId?: string
+  state: TriadDagNodeRuntime
 ): Promise<void> {
   state.status = 'running'
   let retriesUsed = 0
   for (;;) {
     const attemptCount = state.attemptCount
-    const operationId = `${runId}:${node.id}:${attemptCount}`
+    const operationId = `${ctx.runId}:${node.id}:${attemptCount}`
     state.operationId = operationId
     let resolution: TriadDeliveryResolution
     try {
-      resolution = await runner({
-        runId,
+      resolution = await ctx.runner({
+        runId: ctx.runId,
         node,
         agent,
         operationId,
         attemptCount,
-        ...(projectId === undefined ? {} : { projectId })
+        ...(ctx.projectId === undefined ? {} : { projectId: ctx.projectId }),
+        ...(ctx.pinnedWorktreeId === undefined ? {} : { pinnedWorktreeId: ctx.pinnedWorktreeId })
       })
     } catch (error) {
       state.status = 'failed'
@@ -261,11 +262,7 @@ export async function executeTriadDagStep(args: TriadDagStepArgs): Promise<Triad
     }
     runnable.push({ node, state, agent: resolved.value })
   }
-  await Promise.all(
-    runnable.map(({ node, state, agent }) =>
-      runDagNode(args.runId, node, agent, state, args.runner, args.projectId)
-    )
-  )
+  await Promise.all(runnable.map(({ node, state, agent }) => runDagNode(args, node, agent, state)))
   const waiting = states.some((state) => state.status === 'running')
   const readyNow = selectReadyTriadDagNodes(template, states)
   return { ok: true, paused: waiting && readyNow.length === 0, stalled: false, states }
