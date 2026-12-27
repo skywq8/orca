@@ -132,8 +132,6 @@ export function registerTriadGroupIpcHandlers(
   })
 }
 
-let defaultStore: TriadGroupStore | null = null
-
 export async function registerDefaultTriadGroupIpcHandlers(ipc: IpcHandleRegistrar): Promise<void> {
   const [
     { app },
@@ -147,7 +145,7 @@ export async function registerDefaultTriadGroupIpcHandlers(ipc: IpcHandleRegistr
     { createTriadThreadStore },
     { createTriadPhase2DefaultRuntime },
     { createTriadRuntimeAdapter },
-    { createTriadGroupStore },
+    { getSharedTriadGroupStore },
     { createTriadGroupOrchestrator }
   ] = await Promise.all([
     import('electron'),
@@ -165,7 +163,7 @@ export async function registerDefaultTriadGroupIpcHandlers(ipc: IpcHandleRegistr
     import('./triad-group-orchestrator')
   ])
   const userData = app.getPath('userData')
-  defaultStore ??= createTriadGroupStore(path.join(userData, 'triad-groups.json'))
+  const sharedStore = getSharedTriadGroupStore(path.join(userData, 'triad-groups.json'))
   const configStore = createTriadConfigStore(path.join(userData, 'triad-studio-config.json'))
   const getRoles = async () => (await configStore.load()).config.roles
   const phase2Runtime = await createTriadPhase2DefaultRuntime({
@@ -181,7 +179,7 @@ export async function registerDefaultTriadGroupIpcHandlers(ipc: IpcHandleRegistr
     }
   })
   const orchestrator = createTriadGroupOrchestrator({
-    store: defaultStore,
+    store: sharedStore,
     isFolderProject: async (projectId) => {
       const runtime = mainProcessState.core.runtime
       return runtime ? runtime.listFolderWorkspaces().some((f) => f.id === projectId) : false
@@ -221,7 +219,7 @@ export async function registerDefaultTriadGroupIpcHandlers(ipc: IpcHandleRegistr
     registerRunTemplate: phase2Runtime.liveBus.registerRunTemplate
   })
   registerTriadGroupIpcHandlers(ipc, {
-    store: defaultStore,
+    store: sharedStore,
     orchestrator,
     isTrustedSender: isFullTrustRendererSender
   })

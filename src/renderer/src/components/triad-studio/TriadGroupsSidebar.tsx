@@ -1,5 +1,6 @@
-import { Play, ShieldCheck, Square, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { GitMerge, Play, ShieldCheck, Square, Trash2 } from 'lucide-react'
+import { Suspense, useEffect, useState } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -16,6 +17,11 @@ import type { TriadProjectOption } from './triad-studio-selectors'
 
 const CAPS = [1, 2, 3, 4, 5, 6] as const
 
+const TriadBigMergeDialog = lazyWithRetry(
+  () => import('./TriadBigMergeDialog').then((m) => ({ default: m.TriadBigMergeDialog })),
+  { reloadKey: 'triad-big-merge-dialog' }
+)
+
 export type TriadGroupsSidebarProps = {
   project: TriadProjectOption | null
   onSelectGroupRecord?: (group: TriadGroupRecord) => void
@@ -27,6 +33,7 @@ export function TriadGroupsSidebar(props: TriadGroupsSidebarProps): React.JSX.El
   const [goal, setGoal] = useState('')
   const [tier, setTier] = useState<TriadGroupTier>('t1-duo')
   const [pathsText, setPathsText] = useState('')
+  const [mergeOpen, setMergeOpen] = useState(false)
   const data = useTriadGroupStore(
     useShallow((s) => ({
       groups: s.groups,
@@ -162,6 +169,9 @@ export function TriadGroupsSidebar(props: TriadGroupsSidebarProps): React.JSX.El
   }
   const emptyCls =
     'rounded-md border border-dashed border-triad-border p-3 text-2xs text-triad-text-3'
+  const mergeableCount = data.groups.filter(
+    (g) => Boolean(g.pinnedWorktreeId) && g.status !== 'merged'
+  ).length
   return (
     <div data-triad-groups-sidebar="" className="flex min-h-0 flex-1 flex-col gap-2 px-2 pb-2">
       {project === null ? (
@@ -232,6 +242,23 @@ export function TriadGroupsSidebar(props: TriadGroupsSidebarProps): React.JSX.El
           >
             {t('triad.groups.createAndRun', 'New & isolate run')}
           </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className="w-full"
+            data-triad-big-merge-btn=""
+            disabled={isFolder || mergeableCount === 0}
+            title={
+              isFolder
+                ? t('triad.bigMerge.folderDisabledHint', 'Big merge requires a Git repository')
+                : undefined
+            }
+            onClick={() => setMergeOpen(true)}
+          >
+            <GitMerge className="size-3" />
+            {t('triad.bigMerge.openButton', 'Big merge ({{count}})', { count: mergeableCount })}
+          </Button>
         </div>
       )}
       {data.error && (
@@ -254,6 +281,20 @@ export function TriadGroupsSidebar(props: TriadGroupsSidebarProps): React.JSX.El
           data.groups.map(renderCard)
         )}
       </div>
+      {mergeOpen && project && !isFolder ? (
+        <Suspense fallback={null}>
+          <TriadBigMergeDialog
+            open
+            project={project}
+            groups={data.groups}
+            onOpenChange={setMergeOpen}
+            onMerged={() => {
+              void load(project.id)
+              void refreshDiffs(project.id)
+            }}
+          />
+        </Suspense>
+      ) : null}
     </div>
   )
 }

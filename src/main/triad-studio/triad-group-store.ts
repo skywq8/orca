@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { hasErrorCode } from '../../shared/errors/errno-code'
 import { errorMessage } from '../../shared/errors/error-message'
 import {
@@ -147,4 +147,17 @@ export function createTriadGroupStore(filePath: string): TriadGroupStore {
     })
 
   return { loadGroups, getGroup, saveGroup, deleteGroup }
+}
+
+const SHARED_GROUP_STORES = new Map<string, TriadGroupStore>()
+
+export function getSharedTriadGroupStore(filePath: string): TriadGroupStore {
+  const key = resolve(filePath)
+  const existing = SHARED_GROUP_STORES.get(key)
+  if (existing) {
+    return existing
+  }
+  const created = createTriadGroupStore(key)
+  SHARED_GROUP_STORES.set(key, created)
+  return created
 }

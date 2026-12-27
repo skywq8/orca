@@ -37044,6 +37044,31 @@
       "acceptEdits": "接受编辑",
       "auto": "自动批准",
       "fullAccess": "完全访问"
+    },
+    "bigMerge": {
+      "openButton": "大合并 ({{count}})",
+      "folderDisabledHint": "大合并仅支持 Git 仓库",
+      "title": "干净集成分支大合并",
+      "description": "在全新隔离集成分支合并所选需求组，零触碰当前主工作区；敏感文件（.env / 私钥）一律硬拦截。",
+      "selectGroups": "选择待合并的需求组",
+      "noEligibleGroups": "暂无带有隔离工作树的需求组。",
+      "baseRefLabel": "目标基准分支",
+      "snapshotDirty": "合并前自动快照提交各组干净未提交代码（仍硬拦 .env / 私钥）",
+      "previewBtn": "预演冲突 (merge-tree)",
+      "executeBtn": "创建干净集成分支并合并",
+      "working": "处理中...",
+      "previewClean": "可干净合入",
+      "previewConflicts": "预计冲突文件: {{files}}",
+      "previewSecrets": "拦截敏感文件: {{files}}",
+      "previewDirty": "{{count}} 个未提交",
+      "completeBtn": "核查标记并继续完成合并",
+      "abortBtn": "安全中止合并",
+      "mergedBanner": "已干净合入集成分支 {{branch}}",
+      "handoffLabel": "收工交接摘要（≤20 行）",
+      "copyHandoff": "复制交接摘要",
+      "copiedHandoff": "已复制",
+      "openIntegration": "在 Orca 中打开集成分支",
+      "finalAudit": "召唤异源最终审计"
     }
   },
   "agentHooks": {

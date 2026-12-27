@@ -37075,6 +37075,31 @@
       "acceptEdits": "Accept edits",
       "auto": "Auto",
       "fullAccess": "Full access"
+    },
+    "bigMerge": {
+      "openButton": "Big merge ({{count}})",
+      "folderDisabledHint": "Big merge requires a Git repository",
+      "title": "Clean Integration Big Merge",
+      "description": "Creates a fresh integration worktree without touching your current main checkout. Secrets (.env / keys) are always hard-blocked.",
+      "selectGroups": "Demand groups to merge",
+      "noEligibleGroups": "No demand groups with an isolated worktree yet.",
+      "baseRefLabel": "Target base branch",
+      "snapshotDirty": "Auto-snapshot clean uncommitted files per group before merge",
+      "previewBtn": "Dry-run conflicts (merge-tree)",
+      "executeBtn": "Create integration branch & merge",
+      "working": "Working...",
+      "previewClean": "Clean",
+      "previewConflicts": "Predicted conflicts: {{files}}",
+      "previewSecrets": "Blocked secrets: {{files}}",
+      "previewDirty": "{{count}} uncommitted",
+      "completeBtn": "Verify & continue merge",
+      "abortBtn": "Abort safely",
+      "mergedBanner": "Merged into {{branch}}",
+      "handoffLabel": "Handoff summary (<=20 lines)",
+      "copyHandoff": "Copy handoff",
+      "copiedHandoff": "Copied",
+      "openIntegration": "Open in Orca",
+      "finalAudit": "Final /cross-review"
     }
   },
   "agentHooks": {

@@ -37027,6 +37027,31 @@
       "acceptEdits": "接受編輯",
       "auto": "自動核准",
       "fullAccess": "完整存取權"
+    },
+    "bigMerge": {
+      "openButton": "大合併 ({{count}})",
+      "folderDisabledHint": "大合併僅支援 Git 儲存庫",
+      "title": "乾淨集成分支大合併",
+      "description": "於全新隔離集成分支合併所選需求組，零觸碰目前主工作區；敏感檔案（.env / 私鑰）一律硬攔截。",
+      "selectGroups": "選擇待合併的需求組",
+      "noEligibleGroups": "暫無帶有隔離工作樹的需求組。",
+      "baseRefLabel": "目標基準分支",
+      "snapshotDirty": "合併前自動快照提交各組乾淨未提交程式碼（仍硬攔 .env / 私鑰）",
+      "previewBtn": "預演衝突 (merge-tree)",
+      "executeBtn": "建立乾淨集成分支並合併",
+      "working": "處理中...",
+      "previewClean": "可乾淨合入",
+      "previewConflicts": "預計衝突檔案: {{files}}",
+      "previewSecrets": "攔截敏感檔案: {{files}}",
+      "previewDirty": "{{count}} 個未提交",
+      "completeBtn": "核查標記並繼續完成合併",
+      "abortBtn": "安全中止合併",
+      "mergedBanner": "已乾淨合入集成分支 {{branch}}",
+      "handoffLabel": "收工交接摘要（≤20 行）",
+      "copyHandoff": "複製交接摘要",
+      "copiedHandoff": "已複製",
+      "openIntegration": "在 Orca 中開啟集成分支",
+      "finalAudit": "召喚異源最終審計"
     }
   },
   "agentHooks": {
