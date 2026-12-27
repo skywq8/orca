@@ -1,15 +1,33 @@
 import type { IpcHandleListener, IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import { errorMessage } from '../../shared/errors/error-message'
+import { wslDistroForCommand } from '../../shared/file-access/wsl-paths'
 import {
   assertTriadTrustedSender,
   TriadUnauthorizedSenderError
 } from '../../shared/triad-studio/triad-ipc-guard'
 import {
+  isTriadIntegrationBranch,
   TRIAD_MERGE_IPC_CHANNELS,
   validateTriadMergeGroupIds,
+  validateTriadMergeRef,
   type TriadMergeIpcHandleChannel
 } from '../../shared/triad-studio/triad-merge-contract'
-import type { TriadGroupMergeOrchestrator } from './triad-group-merge-orchestrator'
+import type {
+  TriadGroupMergeOrchestrator,
+  TriadIntegrationWorktreeInfo
+} from './triad-group-merge-orchestrator'
+
+export function resolveManagedIntegrationWorktree(
+  worktrees: readonly { id: string; repoId: string; path: string; branch: string }[],
+  projectId: string,
+  worktreeId: string
+): TriadIntegrationWorktreeInfo | null {
+  const hit = worktrees.find((w) => w.id === worktreeId && w.repoId === projectId)
+  if (!hit || !isTriadIntegrationBranch(hit.branch)) {
+    return null
+  }
+  return { worktreeId: hit.id, worktreePath: hit.path, branch: hit.branch }
+}
 
 type TriadMergeIpcEvent = Parameters<IpcHandleListener>[0]
 export type TriadMergeIpcOptions = {
@@ -35,11 +53,18 @@ function parseGroupTarget(raw: unknown, label: string) {
   }
   const projectId = readNonEmpty(raw, 'projectId')
   const ids = validateTriadMergeGroupIds(raw.groupIds)
-  const baseRef = readOptStr(raw, 'baseRef')
-  if (!projectId || !ids.ok || baseRef === null) {
+  const rawBase = readOptStr(raw, 'baseRef')
+  if (!projectId || !ids.ok || rawBase === null) {
     return { err: badPayload(ids.ok ? `Invalid ${label} payload.` : ids.message) }
   }
-  return { raw, projectId, groupIds: ids.value, baseRef }
+  if (rawBase && rawBase.trim().length > 0) {
+    const validRef = validateTriadMergeRef(rawBase)
+    if (!validRef.ok) {
+      return { err: validRef }
+    }
+    return { raw, projectId, groupIds: ids.value, baseRef: validRef.value }
+  }
+  return { raw, projectId, groupIds: ids.value, baseRef: undefined }
 }
 
 export function registerTriadMergeIpcHandlers(
@@ -98,33 +123,37 @@ export function registerTriadMergeIpcHandlers(
     }
     const projectId = readNonEmpty(raw, 'projectId')
     const integrationWorktreeId = readNonEmpty(raw, 'integrationWorktreeId')
-    const integrationWorktreePath = readNonEmpty(raw, 'integrationWorktreePath')
     const integrationBranch = readNonEmpty(raw, 'integrationBranch')
     const baseRef = readNonEmpty(raw, 'baseRef')
     const mergedGroupIds = readStrArr(raw, 'mergedGroupIds')
     const remainingGroupIds = readStrArr(raw, 'remainingGroupIds')
     const conflictedGroupId = readOptStr(raw, 'conflictedGroupId')
+    const snap = raw.snapshotDirtyGroups
     if (
       !projectId ||
       !integrationWorktreeId ||
-      !integrationWorktreePath ||
       !integrationBranch ||
       !baseRef ||
       !mergedGroupIds ||
       !remainingGroupIds ||
-      conflictedGroupId === null
+      conflictedGroupId === null ||
+      (snap !== undefined && typeof snap !== 'boolean')
     ) {
       return badPayload('Invalid completeBigMerge payload.')
+    }
+    const validRef = validateTriadMergeRef(baseRef)
+    if (!validRef.ok) {
+      return validRef
     }
     return options.orchestrator.completeBigMerge({
       projectId,
       integrationWorktreeId,
-      integrationWorktreePath,
       integrationBranch,
-      baseRef,
+      baseRef: validRef.value,
       mergedGroupIds,
       remainingGroupIds,
-      ...(conflictedGroupId ? { conflictedGroupId } : {})
+      ...(conflictedGroupId ? { conflictedGroupId } : {}),
+      ...(typeof snap === 'boolean' ? { snapshotDirtyGroups: snap } : {})
     })
   })
 
@@ -132,19 +161,19 @@ export function registerTriadMergeIpcHandlers(
     if (!isRecord(raw)) {
       return badPayload('Invalid abortBigMerge payload.')
     }
+    const projectId = readNonEmpty(raw, 'projectId')
     const integrationWorktreeId = readNonEmpty(raw, 'integrationWorktreeId')
-    const integrationWorktreePath = readNonEmpty(raw, 'integrationWorktreePath')
     const removeWorktree = raw.removeWorktree
     if (
+      !projectId ||
       !integrationWorktreeId ||
-      !integrationWorktreePath ||
       (removeWorktree !== undefined && typeof removeWorktree !== 'boolean')
     ) {
       return badPayload('Invalid abortBigMerge payload.')
     }
     return options.orchestrator.abortBigMerge({
+      projectId,
       integrationWorktreeId,
-      integrationWorktreePath,
       ...(typeof removeWorktree === 'boolean' ? { removeWorktree } : {})
     })
   })
@@ -169,14 +198,17 @@ export async function registerDefaultTriadMergeIpcHandlers(ipc: IpcHandleRegistr
     import('./triad-group-merge-orchestrator')
   ])
   const store = getSharedTriadGroupStore(path.join(app.getPath('userData'), 'triad-groups.json'))
+  const findRepoPath = (projectId: string): string | null =>
+    mainProcessState.core.runtime?.listRepos().find((repo) => repo.id === projectId)?.path ?? null
   const orchestrator = createTriadGroupMergeOrchestrator({
     store,
     git: createTriadMergeGitOps(),
     isFolderProject: async (projectId) =>
       mainProcessState.core.runtime?.listFolderWorkspaces().some((f) => f.id === projectId) ??
       false,
-    resolveRepoPath: async (projectId) =>
-      mainProcessState.core.runtime?.listRepos().find((r) => r.id === projectId)?.path ?? null,
+    resolveRepoPath: async (projectId) => findRepoPath(projectId),
+    resolveWslDistro: async (projectId) =>
+      wslDistroForCommand(findRepoPath(projectId) ?? undefined) ?? undefined,
     resolveWorktreePath: async (worktreeId) => {
       const runtime = mainProcessState.core.runtime
       if (!runtime) {
@@ -184,6 +216,14 @@ export async function registerDefaultTriadMergeIpcHandlers(ipc: IpcHandleRegistr
       }
       const listed = await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER)
       return listed.worktrees.find((w) => w.id === worktreeId)?.path ?? null
+    },
+    resolveIntegrationWorktree: async (projectId, worktreeId) => {
+      const runtime = mainProcessState.core.runtime
+      if (!runtime) {
+        return null
+      }
+      const listed = await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER)
+      return resolveManagedIntegrationWorktree(listed.worktrees, projectId, worktreeId)
     },
     createIntegrationWorktree: async ({ projectId, name, baseBranch }) => {
       const runtime = mainProcessState.core.runtime

@@ -1,123 +1,99 @@
 import { errorMessage } from '../../shared/errors/error-message'
-import {
-  evaluateTriadGroupScopeAudit,
-  type TriadGroupRecord
-} from '../../shared/triad-studio/triad-group-contract'
 import * as mc from '../../shared/triad-studio/triad-merge-contract'
 import type { TriadGuardResult } from '../../shared/triad-studio/triad-types'
 import type { TriadGroupStore } from './triad-group-store'
-import type { TriadMergeGitOps } from './triad-merge-git-ops'
+import type { TriadMergeGitOps, TriadMergeGitOpts } from './triad-merge-git-ops'
+import {
+  buildMergePreviewResult,
+  loadSelectedGroups,
+  resolveMergeGitOpts,
+  validateAndSnapshotQueue,
+  type TriadMergeQueueItem
+} from './triad-merge-preflight'
+import {
+  auditBaseRefSecrets,
+  markMergedAndBuildHandoff,
+  verifyCompleteMergeGroups
+} from './triad-merge-session-verify'
 
-type WtInfo = { worktreeId: string; worktreePath: string; branch: string }
-type CreateIntInput = { projectId: string; name: string; baseBranch: string }
+export type TriadIntegrationWorktreeInfo = {
+  worktreeId: string
+  worktreePath: string
+  branch: string
+}
+
 export type TriadGroupMergeOrchestratorDeps = {
   store: TriadGroupStore
   git: TriadMergeGitOps
   isFolderProject: (projectId: string) => Promise<boolean>
   resolveRepoPath: (projectId: string) => Promise<string | null>
   resolveWorktreePath: (worktreeId: string) => Promise<string | null>
-  createIntegrationWorktree: (input: CreateIntInput) => Promise<TriadGuardResult<WtInfo>>
+  resolveIntegrationWorktree: (
+    projectId: string,
+    worktreeId: string
+  ) => Promise<TriadIntegrationWorktreeInfo | null>
+  resolveWslDistro?: (projectId: string) => Promise<string | undefined>
+  createIntegrationWorktree: (input: {
+    projectId: string
+    name: string
+    baseBranch: string
+  }) => Promise<TriadGuardResult<TriadIntegrationWorktreeInfo>>
   removeIntegrationWorktree: (worktreeId: string) => Promise<TriadGuardResult>
   now?: () => number
 }
-type MergeItem = { group: TriadGroupRecord; sha: string }
-type BaseCtx = Omit<
-  mc.TriadCompleteBigMergeInput,
-  'mergedGroupIds' | 'conflictedGroupId' | 'remainingGroupIds'
->
-type FailRes = { ok: false; code: string; message: string }
-type SessionRes = Promise<TriadGuardResult<mc.TriadMergeSessionState>>
-type PreviewRes = Promise<TriadGuardResult<mc.TriadMergePreviewResult>>
-type AbortRes = Promise<TriadGuardResult<{ aborted: boolean; removedWorktree: boolean }>>
+
+type IntegrationCtx = {
+  projectId: string
+  baseRef: string
+  integrationWorktreeId: string
+  integrationWorktreePath: string
+  integrationBranch: string
+}
 
 const ok = <T>(value: T): { ok: true; value: T } => ({ ok: true, value })
-const fail = (code: string, message: string): FailRes => ({ ok: false, code, message })
-const uniquePaths = (entries: readonly { path: string }[]): string[] => [
-  ...new Set(entries.map((e) => e.path).filter(Boolean))
-]
+const fail = (code: string, message: string): { ok: false; code: string; message: string } => ({
+  ok: false,
+  code,
+  message
+})
 
 export function createTriadGroupMergeOrchestrator(deps: TriadGroupMergeOrchestratorDeps) {
   const { store, git } = deps
   const now = (): number => deps.now?.() ?? Date.now()
-  const inspect = async (g: TriadGroupRecord) => {
-    const wt = g.pinnedWorktreeId ? await deps.resolveWorktreePath(g.pinnedWorktreeId) : null
-    const dirty = wt ? uniquePaths((await git.readStatus(wt)).entries) : []
-    const audit = evaluateTriadGroupScopeAudit(dirty, g.allowedPaths ?? [])
-    const headSha = wt ? await git.resolveHeadSha(wt) : null
-    return { g, wt, dirty, audit, headSha }
-  }
 
-  const loadSelected = async (projectId: string, rawIds: readonly string[], rawBase?: string) => {
+  const verifyIntegrationTarget = async (
+    projectId: string,
+    worktreeId: string
+  ): Promise<TriadGuardResult<TriadIntegrationWorktreeInfo>> => {
     const pid = projectId.trim()
-    const ids = pid
-      ? mc.validateTriadMergeGroupIds(rawIds)
-      : fail('invalid_project', 'Project id is required.')
-    if (!ids.ok) {
-      return ids
+    const wid = worktreeId.trim()
+    if (!pid || !wid) {
+      return fail('invalid_integration_worktree', 'Project id and worktree id are required.')
     }
-    if (await deps.isFolderProject(pid)) {
-      return fail('folder_workspace_unsupported', 'Big merge requires a Git repository.')
-    }
-    const [repoPath, loaded] = await Promise.all([deps.resolveRepoPath(pid), store.loadGroups(pid)])
-    if (!repoPath || !loaded.ok) {
+    const target = await deps.resolveIntegrationWorktree(pid, wid)
+    if (!target || !mc.isTriadIntegrationBranch(target.branch)) {
       return fail(
-        repoPath ? 'group_store_unreadable' : 'repo_not_found',
-        repoPath ? loaded.warnings.join('; ') : `Repository ${pid} was not found.`
+        'invalid_integration_worktree',
+        `Worktree ${wid} is not a Triad integration branch owned by project ${pid}.`
       )
     }
-    const byId = new Map(loaded.groups.map((g) => [g.id, g]))
-    const missing = ids.value.find((id) => !byId.has(id))
-    return missing
-      ? fail('group_not_found', `Demand group ${missing} was not found.`)
-      : ok({
-          repoPath,
-          baseRef: rawBase?.trim() || (await git.resolveDefaultBaseRef(repoPath)),
-          groups: ids.value.map((id) => byId.get(id)).filter((g): g is TriadGroupRecord => !!g)
-        })
-  }
-
-  const prepareQueue = async (groups: readonly TriadGroupRecord[], snapOn: boolean) => {
-    const rows = await Promise.all(groups.map(inspect))
-    const queue: MergeItem[] = []
-    for (const { g, wt, dirty, audit } of rows) {
-      if (!wt) {
-        return fail('worktree_not_found', `Group "${g.title}" has no worktree.`)
-      }
-      if (audit.blockedSecrets.length > 0) {
-        return fail('secret_files_blocked', `Blocked secrets: ${audit.blockedSecrets.join(', ')}`)
-      }
-      if (dirty.length > 0 && !snapOn) {
-        return fail('dirty_group_uncommitted', `Group "${g.title}" has uncommitted files.`)
-      }
-    }
-    for (const { g, wt, dirty, headSha } of rows) {
-      if (wt && dirty.length > 0) {
-        const snap = await git.snapshotGroupWorktree(wt, dirty, `chore(triad): snapshot ${g.title}`)
-        if (!snap.ok) {
-          return snap
-        }
-      }
-      const sha = wt && dirty.length > 0 ? await git.resolveHeadSha(wt) : headSha
-      if (!sha) {
-        return fail('unborn_group_head', `Group "${g.title}" has no commit.`)
-      }
-      queue.push({ group: g, sha })
-    }
-    return ok(queue)
+    return ok(target)
   }
 
   const mergeLoop = async (
-    ctx: BaseCtx,
-    init: readonly string[],
-    queue: readonly MergeItem[]
-  ): SessionRes => {
-    const merged = [...init]
+    ctx: IntegrationCtx,
+    initialMerged: readonly string[],
+    queue: readonly TriadMergeQueueItem[],
+    gitOpts: TriadMergeGitOpts
+  ): Promise<TriadGuardResult<mc.TriadMergeSessionState>> => {
+    const merged = [...initialMerged]
     for (let i = 0; i < queue.length; i++) {
       const { group, sha } = queue[i]
       const res = await git.mergeBranchNoFf(
         ctx.integrationWorktreePath,
         sha,
-        `merge(triad): ${group.title}`
+        `merge(triad): ${group.title}`,
+        gitOpts
       )
       if (res.status === 'failed') {
         return fail(res.code, res.message)
@@ -127,7 +103,7 @@ export function createTriadGroupMergeOrchestrator(deps: TriadGroupMergeOrchestra
           ...ctx,
           status: 'conflicted',
           mergedGroupIds: merged,
-          remainingGroupIds: queue.slice(i + 1).map((r) => r.group.id),
+          remainingGroupIds: queue.slice(i + 1).map((item) => item.group.id),
           conflictedGroupId: group.id,
           conflictedFiles: res.conflictFiles,
           summary: `Paused on conflict while merging "${group.title}".`
@@ -135,154 +111,193 @@ export function createTriadGroupMergeOrchestrator(deps: TriadGroupMergeOrchestra
       }
       merged.push(group.id)
     }
-    const loaded = await store.loadGroups(ctx.projectId)
-    const byId = new Map((loaded.ok ? loaded.groups : []).map((g) => [g.id, g]))
-    const mdGroups: mc.TriadMergeHandoffInput['groups'][number][] = []
-    for (const id of merged) {
-      const g = byId.get(id)
-      if (g) {
-        await store.saveGroup({ ...g, status: 'merged', updatedAt: now() })
-        mdGroups.push({
-          title: g.title,
-          tier: g.tier,
-          ...(g.branchName && { branch: g.branchName })
-        })
-      }
-    }
+    const { handoffMarkdown, warnings } = await markMergedAndBuildHandoff(
+      store,
+      ctx.projectId,
+      ctx.baseRef,
+      ctx.integrationBranch,
+      merged,
+      now()
+    )
     return ok({
       ...ctx,
       status: 'merged',
       mergedGroupIds: merged,
       remainingGroupIds: [],
       conflictedFiles: [],
-      handoffMarkdown: mc.buildTriadMergeHandoffMarkdown({
-        baseRef: ctx.baseRef,
-        integrationBranch: ctx.integrationBranch,
-        groups: mdGroups,
-        timestampIso: new Date(now()).toISOString()
-      }),
-      summary: `Merged ${merged.length} group(s) into ${ctx.integrationBranch}.`
+      handoffMarkdown,
+      summary: `Merged ${merged.length} group(s) into ${ctx.integrationBranch}.`,
+      ...(warnings.length > 0 ? { warnings } : {})
     })
   }
 
-  const previewBigMerge = async (input: mc.TriadPreviewBigMergeInput): PreviewRes => {
-    const loaded = await loadSelected(input.projectId, input.groupIds, input.baseRef)
+  const previewBigMerge = async (
+    input: mc.TriadPreviewBigMergeInput
+  ): Promise<TriadGuardResult<mc.TriadMergePreviewResult>> => {
+    const loaded = await loadSelectedGroups(deps, input.projectId, input.groupIds, input.baseRef)
     if (!loaded.ok) {
       return loaded
     }
-    const { repoPath, baseRef, groups } = loaded.value
-    const items: mc.TriadMergePreviewGroupItem[] = []
-    const prevHeads: string[] = []
-    for (const { g, wt, dirty, audit, headSha } of await Promise.all(groups.map(inspect))) {
-      let mergeTreeSupported = true
-      const conflicts = new Set<string>()
-      for (const ref of headSha ? [baseRef, ...prevHeads] : []) {
-        const pre = await git.previewMergeTreeConflicts(repoPath, ref, headSha ?? '')
-        if (!pre.supported) {
-          mergeTreeSupported = false
-          break
-        }
-        pre.conflictFiles.forEach((f) => conflicts.add(f))
-      }
-      if (headSha) {
-        prevHeads.push(headSha)
-      }
-      const { blockedSecrets, outOfScope } = audit
-      const blockingReason = !wt
-        ? 'Group has no isolated worktree.'
-        : blockedSecrets.length > 0
-          ? `Blocked secrets: ${blockedSecrets.join(', ')}`
-          : !headSha
-            ? 'Group worktree has no commit.'
-            : undefined
-      items.push({
-        groupId: g.id,
-        title: g.title,
-        tier: g.tier,
-        ...(g.branchName && { branch: g.branchName }),
-        ...(headSha && { headSha }),
-        dirtyFiles: dirty,
-        blockedSecrets,
-        outOfScope,
-        conflictFiles: [...conflicts],
-        mergeTreeSupported,
-        ready: !blockingReason,
-        ...(blockingReason && { blockingReason })
-      })
+    const { repoPath, defaultBaseRef, baseRef, gitOpts, groups } = loaded.value
+    const baseAudit = await auditBaseRefSecrets(git, repoPath, defaultBaseRef, baseRef, gitOpts)
+    if (!baseAudit.ok) {
+      return baseAudit
     }
-    const blockedSecretCount = items.reduce((s, i) => s + i.blockedSecrets.length, 0)
-    const totalConflictFiles = items.reduce((s, i) => s + i.conflictFiles.length, 0)
-    return ok({
-      projectId: input.projectId,
+    const value = await buildMergePreviewResult(
+      deps,
+      input.projectId,
+      repoPath,
+      defaultBaseRef,
       baseRef,
-      canMerge: blockedSecretCount === 0 && items.every((i) => i.ready),
-      blockedSecretCount,
-      totalConflictFiles,
-      groups: items
-    })
+      gitOpts,
+      groups,
+      baseAudit.value
+    )
+    return ok(value)
   }
 
-  const executeBigMerge = async (input: mc.TriadExecuteBigMergeInput): SessionRes => {
-    const loaded = await loadSelected(input.projectId, input.groupIds, input.baseRef)
+  const loadAndLockQueue = async (
+    projectId: string,
+    groupIds: readonly string[],
+    rawBase: string | undefined,
+    snapOn: boolean
+  ): Promise<
+    TriadGuardResult<{
+      baseRef: string
+      gitOpts: TriadMergeGitOpts
+      queue: TriadMergeQueueItem[]
+    }>
+  > => {
+    const loaded = await loadSelectedGroups(deps, projectId, groupIds, rawBase)
     if (!loaded.ok) {
       return loaded
     }
-    const queue = await prepareQueue(loaded.value.groups, input.snapshotDirtyGroups !== false)
-    if (!queue.ok) {
-      return queue
+    const { repoPath, defaultBaseRef, baseRef, gitOpts, groups } = loaded.value
+    const baseAudit = await auditBaseRefSecrets(git, repoPath, defaultBaseRef, baseRef, gitOpts)
+    if (!baseAudit.ok) {
+      return baseAudit
     }
-    const { baseRef } = loaded.value
-    const c = await deps.createIntegrationWorktree({
+    if (baseAudit.value.length > 0) {
+      return fail(
+        'secret_files_blocked',
+        `Blocked sensitive file(s) on base ref "${baseRef}": ${baseAudit.value.join(', ')}`
+      )
+    }
+    const queue = await validateAndSnapshotQueue(
+      deps,
+      repoPath,
+      defaultBaseRef,
+      baseRef,
+      gitOpts,
+      groups,
+      snapOn,
+      true
+    )
+    return queue.ok ? ok({ baseRef, gitOpts, queue: queue.value }) : queue
+  }
+
+  const executeBigMerge = async (
+    input: mc.TriadExecuteBigMergeInput
+  ): Promise<TriadGuardResult<mc.TriadMergeSessionState>> => {
+    const locked = await loadAndLockQueue(
+      input.projectId,
+      input.groupIds,
+      input.baseRef,
+      input.snapshotDirtyGroups !== false
+    )
+    if (!locked.ok) {
+      return locked
+    }
+    const created = await deps.createIntegrationWorktree({
       projectId: input.projectId,
       name: mc.buildTriadMergeBranchName(now()),
-      baseBranch: baseRef
+      baseBranch: locked.value.baseRef
     })
-    return c.ok
-      ? mergeLoop(
-          {
-            projectId: input.projectId,
-            baseRef,
-            integrationWorktreeId: c.value.worktreeId,
-            integrationWorktreePath: c.value.worktreePath,
-            integrationBranch: c.value.branch
-          },
-          [],
-          queue.value
-        )
-      : c
+    if (!created.ok) {
+      return created
+    }
+    const ctx: IntegrationCtx = {
+      projectId: input.projectId,
+      baseRef: locked.value.baseRef,
+      integrationWorktreeId: created.value.worktreeId,
+      integrationWorktreePath: created.value.worktreePath,
+      integrationBranch: created.value.branch
+    }
+    return mergeLoop(ctx, [], locked.value.queue, locked.value.gitOpts)
   }
 
-  const completeBigMerge = async (input: mc.TriadCompleteBigMergeInput): SessionRes => {
-    const done = await git.verifyCleanAndCompleteMerge(input.integrationWorktreePath)
-    if (!done.ok) {
-      return done
+  const completeBigMerge = async (
+    input: mc.TriadCompleteBigMergeInput
+  ): Promise<TriadGuardResult<mc.TriadMergeSessionState>> => {
+    const target = await verifyIntegrationTarget(input.projectId, input.integrationWorktreeId)
+    if (!target.ok) {
+      return target
     }
-    const merged = [
-      ...new Set([
-        ...input.mergedGroupIds,
-        ...(input.conflictedGroupId ? [input.conflictedGroupId] : [])
-      ])
-    ]
-    if (input.remainingGroupIds.length === 0) {
-      return mergeLoop(input, merged, [])
+    const baseValid = mc.validateTriadMergeRef(input.baseRef)
+    if (!baseValid.ok) {
+      return baseValid
     }
-    const loaded = await loadSelected(input.projectId, input.remainingGroupIds, input.baseRef)
-    const queue = loaded.ok ? await prepareQueue(loaded.value.groups, true) : loaded
-    return queue.ok ? mergeLoop(input, merged, queue.value) : queue
-  }
-
-  const abortBigMerge = async (input: mc.TriadAbortBigMergeInput): AbortRes => {
-    try {
-      const ab = await git.abortWorktreeMerge(input.integrationWorktreePath)
-      if (!ab.ok) {
-        return ab
+    const gitOpts = await resolveMergeGitOpts(deps, input.projectId)
+    const verifiedMerged = await verifyCompleteMergeGroups(
+      deps,
+      input,
+      target.value.worktreePath,
+      gitOpts
+    )
+    if (!verifiedMerged.ok) {
+      return verifiedMerged
+    }
+    const ready = await git.checkMergeReadyToComplete(target.value.worktreePath, gitOpts)
+    if (!ready.ok) {
+      return ready
+    }
+    // Lock remaining group snapshots to immutable SHAs before consuming MERGE_HEAD.
+    let lockedQueue: TriadMergeQueueItem[] = []
+    if (input.remainingGroupIds.length > 0) {
+      const rem = await loadAndLockQueue(
+        input.projectId,
+        input.remainingGroupIds,
+        baseValid.value,
+        input.snapshotDirtyGroups !== false
+      )
+      if (!rem.ok) {
+        return rem
       }
-      const rm = input.removeWorktree
-        ? await deps.removeIntegrationWorktree(input.integrationWorktreeId)
+      lockedQueue = rem.value.queue
+    }
+    const completed = await git.verifyCleanAndCompleteMerge(target.value.worktreePath, gitOpts)
+    if (!completed.ok) {
+      return completed
+    }
+    const ctx: IntegrationCtx = {
+      projectId: input.projectId,
+      baseRef: baseValid.value,
+      integrationWorktreeId: target.value.worktreeId,
+      integrationWorktreePath: target.value.worktreePath,
+      integrationBranch: target.value.branch
+    }
+    return mergeLoop(ctx, verifiedMerged.value, lockedQueue, gitOpts)
+  }
+
+  const abortBigMerge = async (
+    input: mc.TriadAbortBigMergeInput
+  ): Promise<TriadGuardResult<{ aborted: boolean; removedWorktree: boolean }>> => {
+    const target = await verifyIntegrationTarget(input.projectId, input.integrationWorktreeId)
+    if (!target.ok) {
+      return target
+    }
+    try {
+      const gitOpts = await resolveMergeGitOpts(deps, input.projectId)
+      const aborted = await git.abortWorktreeMerge(target.value.worktreePath, gitOpts)
+      if (!aborted.ok) {
+        return aborted
+      }
+      const removed = input.removeWorktree
+        ? await deps.removeIntegrationWorktree(target.value.worktreeId)
         : ok(undefined)
-      return rm.ok
-        ? ok({ aborted: ab.value.aborted, removedWorktree: Boolean(input.removeWorktree) })
-        : rm
+      return removed.ok
+        ? ok({ aborted: aborted.value.aborted, removedWorktree: Boolean(input.removeWorktree) })
+        : removed
     } catch (error) {
       return fail('abort_big_merge_failed', errorMessage(error))
     }

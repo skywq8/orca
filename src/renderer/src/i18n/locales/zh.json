@@ -37068,7 +37068,8 @@
       "copyHandoff": "复制交接摘要",
       "copiedHandoff": "已复制",
       "openIntegration": "在 Orca 中打开集成分支",
-      "finalAudit": "召唤异源最终审计"
+      "finalAudit": "召唤异源最终审计",
+      "copyFailed": "复制交接摘要失败，请手动选中复制。"
     }
   },
   "agentHooks": {

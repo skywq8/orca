@@ -35,6 +35,7 @@ export type TriadMergePreviewGroupItem = {
   branch?: string
   headSha?: string
   dirtyFiles: string[]
+  committedFiles?: string[]
   blockedSecrets: string[]
   outOfScope: string[]
   conflictFiles: string[]
@@ -67,6 +68,7 @@ export type TriadMergeSessionState = {
   conflictedFiles: TriadMergeConflictFile[]
   handoffMarkdown?: string
   summary?: string
+  warnings?: string[]
 }
 
 export type TriadPreviewBigMergeInput = {
@@ -85,17 +87,17 @@ export type TriadExecuteBigMergeInput = {
 export type TriadCompleteBigMergeInput = {
   projectId: string
   integrationWorktreeId: string
-  integrationWorktreePath: string
   integrationBranch: string
   baseRef: string
   mergedGroupIds: string[]
   conflictedGroupId?: string
   remainingGroupIds: string[]
+  snapshotDirtyGroups?: boolean
 }
 
 export type TriadAbortBigMergeInput = {
+  projectId: string
   integrationWorktreeId: string
-  integrationWorktreePath: string
   removeWorktree?: boolean
 }
 
@@ -139,6 +141,40 @@ export function validateTriadMergeGroupIds(raw: unknown): TriadGuardResult<strin
     }
   }
   return { ok: true, value: ids }
+}
+
+const INTEGRATION_BRANCH_RE = /^(?:refs\/heads\/)?triad-merge-\d{8}-\d{6}(?:-\d+)?$/
+const UNSAFE_REF_RE = /[\s~^:?*[\\]|\.\.|@\{|\/\.|\/\/|\.lock$/
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) {
+      return true
+    }
+  }
+  return false
+}
+
+export function isTriadIntegrationBranch(branch: string | undefined): boolean {
+  return typeof branch === 'string' && INTEGRATION_BRANCH_RE.test(branch.trim())
+}
+
+export function validateTriadMergeRef(raw: unknown): TriadGuardResult<string> {
+  if (typeof raw !== 'string') {
+    return { ok: false, code: 'merge_invalid_ref', message: 'Base ref must be a string.' }
+  }
+  const ref = raw.trim()
+  if (
+    ref.length === 0 ||
+    ref.startsWith('-') ||
+    ref.endsWith('/') ||
+    hasControlChar(ref) ||
+    UNSAFE_REF_RE.test(ref)
+  ) {
+    return { ok: false, code: 'merge_invalid_ref', message: `Unsafe or empty Git ref: ${ref}` }
+  }
+  return { ok: true, value: ref }
 }
 
 function pad2(n: number): string {

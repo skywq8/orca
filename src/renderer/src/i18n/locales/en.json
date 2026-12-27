@@ -37099,7 +37099,8 @@
       "copyHandoff": "Copy handoff",
       "copiedHandoff": "Copied",
       "openIntegration": "Open in Orca",
-      "finalAudit": "Final /cross-review"
+      "finalAudit": "Final /cross-review",
+      "copyFailed": "Failed to copy handoff summary."
     }
   },
   "agentHooks": {

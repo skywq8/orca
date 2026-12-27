@@ -37051,7 +37051,8 @@
       "copyHandoff": "複製交接摘要",
       "copiedHandoff": "已複製",
       "openIntegration": "在 Orca 中開啟集成分支",
-      "finalAudit": "召喚異源最終審計"
+      "finalAudit": "召喚異源最終審計",
+      "copyFailed": "複製交接摘要失敗，請手動選取複製。"
     }
   },
   "agentHooks": {

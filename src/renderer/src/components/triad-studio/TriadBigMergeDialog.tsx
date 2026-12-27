@@ -96,6 +96,7 @@ export function TriadBigMergeDialog(props: TriadBigMergeDialogProps): React.JSX.
   const [ref, setRef] = useState<string | undefined>(undefined)
   const [snap, setSnap] = useState(true)
   const [copied, setCopied] = useState(false)
+  const [copyErr, setCopyErr] = useState(false)
   const [contReq, setContReq] = useState<AgentSessionContinuationRequest | null>(null)
   const setTriadModeOpen = useTriadStudioStore((s) => s.setTriadModeOpen)
   const m = useTriadMergeStore(
@@ -134,21 +135,65 @@ export function TriadBigMergeDialog(props: TriadBigMergeDialogProps): React.JSX.
         snapshotDirtyGroups: snap,
         ...(ref && { baseRef: ref })
       })
-      .then((r) => r?.status === 'merged' && onMerged?.())
-  const onDone = () =>
-    m.ses && void m.runDone(m.ses).then((r) => r?.status === 'merged' && onMerged?.())
-  const onAb = () => m.ses && void m.runAb({ ...m.ses, removeWorktree: true })
-  const onCopy = () =>
-    m.ses?.handoffMarkdown &&
+      .then((r) => {
+        if (r?.status === 'merged') {
+          setSel([])
+          onMerged?.()
+        }
+      })
+  const onDone = () => {
+    const s = m.ses
+    if (!s) {
+      return
+    }
+    void m
+      .runDone({
+        projectId: s.projectId,
+        integrationWorktreeId: s.integrationWorktreeId,
+        integrationBranch: s.integrationBranch,
+        baseRef: s.baseRef,
+        mergedGroupIds: s.mergedGroupIds,
+        remainingGroupIds: s.remainingGroupIds,
+        ...(s.conflictedGroupId && { conflictedGroupId: s.conflictedGroupId }),
+        snapshotDirtyGroups: snap
+      })
+      .then((r) => {
+        if (r?.status === 'merged') {
+          setSel([])
+          onMerged?.()
+        }
+      })
+  }
+  const onAb = () => {
+    const s = m.ses
+    if (s) {
+      void m.runAb({
+        projectId: s.projectId,
+        integrationWorktreeId: s.integrationWorktreeId,
+        removeWorktree: true
+      })
+    }
+  }
+  const onCopy = () => {
+    if (!m.ses?.handoffMarkdown) {
+      return
+    }
     void navigator.clipboard.writeText(m.ses.handoffMarkdown).then(
-      () => setCopied(true),
-      () => setCopied(true)
+      () => {
+        setCopyErr(false)
+        setCopied(true)
+      },
+      () => {
+        setCopied(false)
+        setCopyErr(true)
+      }
     )
+  }
 
   const preMap = new Map((m.pre?.groups ?? []).map((i) => [i.groupId, i]))
   const busy = m.busy !== null
   const ses = m.ses
-  const locked = busy || ses?.status === 'conflicted'
+  const locked = busy || ses?.status === 'conflicted' || ses?.status === 'merged'
   const blocked = (m.pre?.blockedSecretCount ?? 0) > 0
   const workTxt = t('triad.bigMerge.working', 'Working...')
   const descTxt = t(
@@ -255,7 +300,7 @@ export function TriadBigMergeDialog(props: TriadBigMergeDialogProps): React.JSX.
               <Checkbox
                 size="sm"
                 checked={snap}
-                disabled={busy}
+                disabled={busy || ses?.status === 'merged'}
                 onCheckedChange={(v) => setSnap(v === true)}
               />
               <span>{snapTxt}</span>
@@ -316,6 +361,18 @@ export function TriadBigMergeDialog(props: TriadBigMergeDialogProps): React.JSX.
                     {t('triad.bigMerge.finalAudit', 'Final /cross-review')}
                   </Button>
                 </div>
+                {copyErr && (
+                  <p role="alert" className="text-triad-danger">
+                    {t('triad.bigMerge.copyFailed', 'Failed to copy handoff summary.')}
+                  </p>
+                )}
+                {ses.warnings && ses.warnings.length > 0 && (
+                  <div role="alert" className="space-y-0.5 text-triad-ember">
+                    {ses.warnings.map((warn) => (
+                      <p key={warn}>{warn}</p>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

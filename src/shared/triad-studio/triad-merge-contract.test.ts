@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import {
   buildTriadMergeBranchName,
   buildTriadMergeHandoffMarkdown,
+  isTriadIntegrationBranch,
   isTriadMergeIpcChannel,
   parseTriadMergeTreeNameOnlyOutput,
   TRIAD_MERGE_HANDOFF_MAX_LINES,
   TRIAD_MERGE_IPC_CHANNELS,
   TRIAD_MERGE_IPC_HANDLE_CHANNELS,
-  validateTriadMergeGroupIds
+  validateTriadMergeGroupIds,
+  validateTriadMergeRef
 } from './triad-merge-contract'
 
 describe('triad-merge-contract', () => {
@@ -35,6 +37,37 @@ describe('triad-merge-contract', () => {
   it('formats a safe UTC integration branch name', () => {
     const fixed = Date.UTC(2026, 11, 27, 4, 5, 6)
     expect(buildTriadMergeBranchName(fixed)).toBe('triad-merge-20261227-040506')
+  })
+
+  it('validates Git refs against flag injection and invalid syntax', () => {
+    expect(validateTriadMergeRef('main')).toEqual({ ok: true, value: 'main' })
+    expect(validateTriadMergeRef('origin/release/v1.0')).toEqual({
+      ok: true,
+      value: 'origin/release/v1.0'
+    })
+    for (const bad of [
+      '',
+      '  ',
+      '--upload-pack=evil',
+      '-c',
+      'main..dev',
+      'main@{0}',
+      'feature branch',
+      'refs/heads/foo.lock',
+      'bad\nref',
+      null
+    ]) {
+      expect(validateTriadMergeRef(bad).ok).toBe(false)
+    }
+  })
+
+  it('accepts only Triad integration branch names', () => {
+    expect(isTriadIntegrationBranch('triad-merge-20261227-040506')).toBe(true)
+    expect(isTriadIntegrationBranch('refs/heads/triad-merge-20261227-040506-2')).toBe(true)
+    expect(isTriadIntegrationBranch('main')).toBe(false)
+    expect(isTriadIntegrationBranch('refs/heads/main')).toBe(false)
+    expect(isTriadIntegrationBranch('feature/triad-merge-20261227-040506')).toBe(false)
+    expect(isTriadIntegrationBranch(undefined)).toBe(false)
   })
 
   it('parses git merge-tree --write-tree --name-only -z stdout cleanly', () => {
