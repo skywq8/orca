@@ -10,6 +10,7 @@ import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTriadPhase2Store } from '@/store/triad-studio/triad-phase2-store'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { TriadDagTemplate } from '../../../../shared/triad-studio/triad-dag-contract'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
 import {
@@ -32,6 +33,8 @@ export type TriadCompanionPanelProps = {
 type RightSidebarSnapshot = {
   rightSidebarOpen: boolean
   rightSidebarTab: ActiveRightSidebarTab
+  activeWorktreeId: string | null
+  activeWorkspaceExecutionHostId: ExecutionHostId | null
 }
 
 const noop = (): void => {}
@@ -89,7 +92,9 @@ export function TriadCompanionPanel({
     const state = useAppStore.getState()
     snapshotRef.current = {
       rightSidebarOpen: state.rightSidebarOpen,
-      rightSidebarTab: state.rightSidebarTab
+      rightSidebarTab: state.rightSidebarTab,
+      activeWorktreeId: state.activeWorktreeId,
+      activeWorkspaceExecutionHostId: state.activeWorkspaceExecutionHostId
     }
     return () => {
       const snapshot = snapshotRef.current
@@ -98,6 +103,22 @@ export function TriadCompanionPanel({
       }
       appStoreActions.setRightSidebarOpen(snapshot.rightSidebarOpen)
       appStoreActions.setRightSidebarTab(snapshot.rightSidebarTab)
+      const current = useAppStore.getState()
+      if (
+        current.activeWorktreeId === snapshot.activeWorktreeId &&
+        current.activeWorkspaceExecutionHostId === snapshot.activeWorkspaceExecutionHostId
+      ) {
+        return
+      }
+      if (snapshot.activeWorktreeId === null) {
+        appStoreActions.setActiveWorktree(null)
+        return
+      }
+      appStoreActions.setActiveWorktree(
+        snapshot.activeWorktreeId,
+        snapshot.activeWorkspaceExecutionHostId ?? undefined,
+        { skipActivationSpawn: true }
+      )
     }
   }, [])
   useEffect(() => {

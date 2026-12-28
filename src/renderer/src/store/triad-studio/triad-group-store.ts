@@ -159,54 +159,83 @@ export const useTriadGroupStore = create<TriadGroupStoreState>((set, get) => ({
   },
 
   cancelGroup: async (groupId) => {
-    const res = await getApi()
-      ?.cancelGroup({ groupId })
-      .catch(() => null)
-    if (res?.ok) {
+    const api = getApi()
+    if (!api) {
+      return
+    }
+    try {
+      const res = await api.cancelGroup({ groupId })
+      if (!res.ok) {
+        set({ error: `${res.code}: ${res.message}` })
+        return
+      }
       set((s) => ({ groups: upsert(s.groups, res.value), error: null }))
+    } catch (caught) {
+      set({ error: errorMessage(caught) })
     }
   },
 
   deleteGroup: async (groupId) => {
-    const res = await getApi()
-      ?.deleteGroup({ groupId })
-      .catch(() => null)
-    if (res?.ok) {
+    const api = getApi()
+    if (!api) {
+      return
+    }
+    try {
+      const res = await api.deleteGroup({ groupId })
+      if (!res.ok) {
+        set({ error: `${res.code}: ${res.message}` })
+        return
+      }
       set((s) => {
         const next = s.groups.filter((item) => item.id !== groupId)
         return {
           groups: next,
-          selectedGroupId: s.selectedGroupId === groupId ? (next[0]?.id ?? null) : s.selectedGroupId
+          selectedGroupId:
+            s.selectedGroupId === groupId ? (next[0]?.id ?? null) : s.selectedGroupId,
+          error: null
         }
       })
+    } catch (caught) {
+      set({ error: errorMessage(caught) })
     }
   },
 
   auditGroupScope: async (groupId) => {
-    const res = await getApi()
-      ?.auditGroupScope({ groupId })
-      .catch(() => null)
-    if (!res?.ok) {
-      if (res) {
-        set({ error: `${res.code}: ${res.message}` })
-      }
+    const api = getApi()
+    if (!api) {
       return null
     }
-    set((s) => ({
-      scopeAuditsByGroupId: { ...s.scopeAuditsByGroupId, [groupId]: res.value },
-      error: null
-    }))
-    return res.value
+    try {
+      const res = await api.auditGroupScope({ groupId })
+      if (!res.ok) {
+        set({ error: `${res.code}: ${res.message}` })
+        return null
+      }
+      set((s) => ({
+        scopeAuditsByGroupId: { ...s.scopeAuditsByGroupId, [groupId]: res.value },
+        error: null
+      }))
+      return res.value
+    } catch (caught) {
+      set({ error: errorMessage(caught) })
+      return null
+    }
   },
 
   refreshGroupDiffs: async (projectId) => {
-    const res = projectId
-      ? await getApi()
-          ?.listGroupDiffs({ projectId })
-          .catch(() => null)
-      : null
-    if (res?.ok) {
+    const api = getApi()
+    if (!api || !projectId) {
+      return
+    }
+    try {
+      const res = await api.listGroupDiffs({ projectId })
+      if (!res.ok) {
+        set({ error: res.error ?? 'Failed to refresh group diffs.' })
+        return
+      }
       set({ diffsByGroupId: res.diffs })
+    } catch (caught) {
+      set({ error: errorMessage(caught) })
     }
   }
 }))

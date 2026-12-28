@@ -133,27 +133,28 @@ export function TriadWorkbenchToolbar(props: TriadWorkbenchToolbarProps): React.
   )
   const cliWarn = t('triad.health.missingCount', '{{count}} missing CLI', { count: missingCli })
   const editBar = !edit ? null : (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button size="sm" variant="outline" disabled={busy} onClick={props.onRunStep}>
+    <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-triad-border bg-triad-panel-field px-2 py-1">
+      <Button size="xs" variant="outline" disabled={busy} onClick={props.onRunStep}>
         {t('triad.workbench.runStep', 'Run step')}
       </Button>
       <TriadAutoLoopPolicySelect value={props.loopPolicy} onChange={props.onLoopPolicyChange} />
-      <Button size="sm" variant="outline" disabled={busy} onClick={props.onSave}>
+      <Button size="xs" variant="outline" disabled={busy} onClick={props.onSave}>
         {t('triad.workbench.save', 'Save')}
       </Button>
       {props.onSaveAsPlaybook && (
-        <Button size="sm" variant="outline" onClick={props.onSaveAsPlaybook}>
+        <Button size="xs" variant="outline" onClick={props.onSaveAsPlaybook}>
           {t('triad.workbench.saveAsPlaybook', 'Save as playbook')}
         </Button>
       )}
-      <Button size="sm" variant="ghost" disabled={!props.canReset} onClick={props.onReset}>
+      <Button size="xs" variant="ghost" disabled={!props.canReset} onClick={props.onReset}>
         {t('triad.workbench.reset', 'Reset')}
       </Button>
-      <Button size="sm" variant="outline" disabled={busy} onClick={addNode}>
+      <Button size="xs" variant="outline" disabled={busy} onClick={addNode}>
         {t('triad.workbench.addNode', 'Add node')}
       </Button>
     </div>
   )
+  const emptyGoal = !autoRun && runGoal.trim().length === 0
   return (
     <>
       <div className="flex flex-wrap items-start gap-2">
@@ -170,7 +171,13 @@ export function TriadWorkbenchToolbar(props: TriadWorkbenchToolbarProps): React.
           onKeyDown={onGoalKeyDown}
         />
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button size="sm" disabled={!autoRun && busy} onClick={onRunClick}>
+          <Button
+            size="sm"
+            variant={emptyGoal ? 'secondary' : 'default'}
+            aria-description={emptyGoal ? goalPlaceholder : undefined}
+            disabled={!autoRun && busy}
+            onClick={onRunClick}
+          >
             {runText}
           </Button>
           <Button
@@ -234,6 +241,8 @@ export function TriadWorkbenchToolbar(props: TriadWorkbenchToolbarProps): React.
         <div
           role="progressbar"
           aria-label={t('triad.workbench.waveBarLabel', 'Wave progress')}
+          aria-valuemin={0}
+          aria-valuemax={100}
           aria-valuenow={progressPct}
           className="h-1.5 overflow-hidden rounded-full bg-triad-bg"
         >

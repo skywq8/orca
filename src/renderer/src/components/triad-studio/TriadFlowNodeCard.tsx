@@ -7,6 +7,11 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { TriadWorktreeDiffSummary } from '../../../../shared/triad-studio/triad-dag-run-channels'
 import type { TriadStageStatus } from '../../../../shared/triad-studio/triad-types'
+import {
+  localizeBuiltinNodeLabel,
+  stripMarkdownPreview,
+  triadStatusLabel as statusLabel
+} from './triad-display-labels'
 import type { TriadRolePresetCopy, TriadRolePresetId } from './triad-flow-presets'
 import type { TriadFlowNodeData } from './triad-flow-mapper'
 
@@ -57,18 +62,6 @@ function isFiniteDuration(value: unknown): value is number {
 
 function formatDuration(ms: number): string {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`
-}
-
-function statusLabel(t: Translate, status: TriadStageStatus): string {
-  const labels: Record<TriadStageStatus, string> = {
-    pending: t('triad.status.pending', 'Pending'),
-    running: t('triad.status.running', 'Running'),
-    awaiting_gate: t('triad.status.awaitingGate', 'Awaiting approval'),
-    completed: t('triad.status.completed', 'Completed'),
-    failed: t('triad.status.failed', 'Failed'),
-    cancelled: t('triad.status.cancelled', 'Cancelled')
-  }
-  return labels[status]
 }
 
 function worktreeLabel(t: Translate, policy: TriadFlowNodeData['worktreePolicy']): string {
@@ -128,9 +121,12 @@ export function TriadStatusNode({ id, data, selected }: TriadStatusNodeProps): R
   const t = useTranslate()
   const actions = useContext(TriadFlowNodeActionsContext)
   const tone = TONE[data.status]
-  const roleLine = [data.roleLabel, data.resolvedAgent]
+  const displayLabel = localizeBuiltinNodeLabel(t, data.label)
+  const displayRole = data.roleLabel ? localizeBuiltinNodeLabel(t, data.roleLabel) : undefined
+  const roleLine = [displayRole, data.resolvedAgent]
     .filter((item) => item !== undefined && item.length > 0)
     .join(' · ')
+  const cleanSummary = data.summary ? stripMarkdownPreview(data.summary) : ''
   const meta = [data.model, data.reasoningEffort]
     .filter((item) => item !== undefined && item.length > 0)
     .join(' · ')
@@ -157,7 +153,7 @@ export function TriadStatusNode({ id, data, selected }: TriadStatusNodeProps): R
       <Handle type="target" position={Position.Left} style={HANDLE_STYLE} />
       <div className="flex flex-wrap items-center gap-1.5">
         <span className={cn(DOT, tone.dot)} aria-hidden="true" />
-        <span className={TITLE}>{data.label}</span>
+        <span className={TITLE}>{displayLabel}</span>
         <span className={STATUS_BADGE}>{statusLabel(t, data.status)}</span>
         {duration ? <span className={DURATION}>{duration}</span> : null}
         {data.loopCount > 0 ? (
@@ -208,7 +204,7 @@ export function TriadStatusNode({ id, data, selected }: TriadStatusNodeProps): R
       ) : null}
       {meta.length > 0 ? <div className={META_CLASS}>{meta}</div> : null}
       {worktree.length > 0 ? <div className={WORKTREE_CLASS}>{worktree}</div> : null}
-      {data.summary ? <div className={SUMMARY_CLASS}>{data.summary}</div> : null}
+      {cleanSummary.length > 0 ? <div className={SUMMARY_CLASS}>{cleanSummary}</div> : null}
       {approve === undefined && rework === undefined ? null : (
         <div className={ACTION_ROW}>
           {approve === undefined ? null : (

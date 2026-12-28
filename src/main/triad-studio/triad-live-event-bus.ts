@@ -24,16 +24,13 @@ export type TriadDagSessionBinding = {
   worktreeId?: string
   deliveryStatus?: TriadDeliveryStatus
 }
-
 export type TriadMentionSessionBinding = {
   kind: 'thread-mention'
   threadId: string
   agent: string
   operationId: string
 }
-
 export type TriadLiveSessionBinding = TriadDagSessionBinding | TriadMentionSessionBinding
-
 export type TriadTurnCompletionHost = {
   subscribeTurnCompletions: (subscriber: {
     id: string
@@ -41,7 +38,6 @@ export type TriadTurnCompletionHost = {
     onClosed?: (sessionId: string) => void
   }) => () => void
 }
-
 export type TriadLiveSessionBridgeDeps = {
   getHost: () => TriadTurnCompletionHost | null
   onHostChanged: (listener: () => void) => () => void
@@ -50,7 +46,6 @@ export type TriadLiveSessionBridgeDeps = {
   threadStore: Pick<TriadThreadStore, 'appendMessage'>
   now?: () => number
 }
-
 export type TriadManualNodeCompletionInput = {
   runId: string
   nodeId: string
@@ -58,29 +53,8 @@ export type TriadManualNodeCompletionInput = {
   operationId?: string
   worktreeId?: string
 }
-
 export type TriadDagNodeUpdateInput = Omit<TriadLiveDagNodeFrame, 'kind' | 'seq' | 'timestamp'>
-
-export type TriadLiveSessionBridge = {
-  start: () => void
-  dispose: () => void
-  bindSession: (sessionId: string, binding: TriadLiveSessionBinding) => void
-  unbindSession: (sessionId: string) => void
-  getMentionSessionId: (threadId: string, agent: string) => string | null
-  publishFrame: (frame: TriadLiveEventFrame) => boolean
-  emitDagNodeUpdate: (input: TriadDagNodeUpdateInput) => boolean
-  emitDelta: (input: { sessionId: string; text: string }) => boolean
-  recordNodeSummary: (runId: string, nodeId: string, summary: string) => void
-  getNodeSummary: (runId: string, nodeId: string) => string | null
-  collectUpstreamSummaries: (
-    runId: string,
-    template: TriadDagTemplate,
-    nodeId: string
-  ) => TriadUpstreamNodeSummary[]
-  markManualNodeCompleted: (input: TriadManualNodeCompletionInput) => boolean
-  registerRunTemplate: (runId: string, template: TriadDagTemplate) => void
-  getRunTemplate: (runId: string) => TriadDagTemplate | null
-}
+export type TriadLiveSessionBridge = ReturnType<typeof createTriadLiveSessionBridge>
 
 const KEY_SEPARATOR = '\u0000'
 const SUBSCRIBER_ID = 'triad-live-event-bridge'
@@ -101,14 +75,13 @@ export function mapTurnOutcomeToStageStatus(
 const failureReason = (failure: AgentSessionFailureFact | undefined): string | undefined =>
   failure?.detail?.text.trim() || failure?.kind
 
-export function createTriadLiveSessionBridge(
-  deps: TriadLiveSessionBridgeDeps
-): TriadLiveSessionBridge {
+export function createTriadLiveSessionBridge(deps: TriadLiveSessionBridgeDeps) {
   const now = deps.now ?? (() => Date.now())
   const bindings = new Map<string, TriadLiveSessionBinding>()
   const nodeSummaries = new Map<string, string>()
   const mentionSessions = new Map<string, string>()
   const runTemplates = new Map<string, TriadDagTemplate>()
+  const dagNodeListeners = new Set<(frame: TriadLiveDagNodeFrame) => void>()
   let seq = 0
   let hostUnsubscribe: (() => void) | null = null
   let hostChangedUnsubscribe: (() => void) | null = null
@@ -123,6 +96,15 @@ export function createTriadLiveSessionBridge(
       return false
     }
     deps.emit(frame)
+    if (frame.kind === 'dag-node-updated') {
+      for (const listener of dagNodeListeners) {
+        try {
+          listener(frame)
+        } catch (error) {
+          console.warn('[triad-live] dag-node listener error:', error)
+        }
+      }
+    }
     return true
   }
 
@@ -239,6 +221,21 @@ export function createTriadLiveSessionBridge(
     }
   }
 
+  const getBoundSessionIdsForRun = (runId: string): string[] =>
+    [...bindings.entries()]
+      .filter(([, b]) => b.kind === 'dag-node' && b.runId === runId)
+      .map(([sessionId]) => sessionId)
+
+  const unbindRunSessions = (runId: string): void =>
+    getBoundSessionIdsForRun(runId).forEach(unbindSession)
+
+  const subscribeDagNodeUpdates = (listener: (frame: TriadLiveDagNodeFrame) => void) => {
+    dagNodeListeners.add(listener)
+    return () => {
+      dagNodeListeners.delete(listener)
+    }
+  }
+
   const getMentionSessionId = (threadId: string, agent: string): string | null =>
     mentionSessions.get(mentionKey(threadId, agent)) ?? null
 
@@ -277,19 +274,17 @@ export function createTriadLiveSessionBridge(
     nodeId: string
   ): TriadUpstreamNodeSummary[] => {
     const target = template.nodes.find((node) => node.id === nodeId)
-    if (target === undefined) {
+    if (!target) {
       return []
     }
-    const summaries: TriadUpstreamNodeSummary[] = []
-    for (const dependencyId of target.dependsOn) {
+    return target.dependsOn.flatMap((dependencyId) => {
       const summary = nodeSummaries.get(nodeKey(runId, dependencyId))
-      if (summary === undefined || summary.length === 0) {
-        continue
+      if (!summary) {
+        return []
       }
       const dependency = template.nodes.find((node) => node.id === dependencyId)
-      summaries.push({ nodeId: dependencyId, label: dependency?.label ?? dependencyId, summary })
-    }
-    return summaries
+      return [{ nodeId: dependencyId, label: dependency?.label ?? dependencyId, summary }]
+    })
   }
 
   const markManualNodeCompleted = (input: TriadManualNodeCompletionInput): boolean => {
@@ -324,8 +319,9 @@ export function createTriadLiveSessionBridge(
     hostUnsubscribe = null
     hostChangedUnsubscribe?.()
     hostChangedUnsubscribe = null
+    dagNodeListeners.clear()
   }
 
   // oxfmt-ignore
-  return { start, dispose, bindSession, unbindSession, getMentionSessionId, publishFrame, emitDagNodeUpdate, emitDelta, recordNodeSummary, getNodeSummary, collectUpstreamSummaries, markManualNodeCompleted, registerRunTemplate, getRunTemplate }
+  return { start, dispose, bindSession, unbindSession, getBoundSessionIdsForRun, unbindRunSessions, subscribeDagNodeUpdates, getMentionSessionId, publishFrame, emitDagNodeUpdate, emitDelta, recordNodeSummary, getNodeSummary, collectUpstreamSummaries, markManualNodeCompleted, registerRunTemplate, getRunTemplate }
 }

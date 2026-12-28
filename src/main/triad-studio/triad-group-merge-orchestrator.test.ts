@@ -710,4 +710,50 @@ describe('triad-group-merge-orchestrator (real git)', () => {
     expect(seenDistros.length).toBeGreaterThanOrEqual(3)
     expect(seenDistros.every((d) => d === 'Ubuntu-24.04')).toBe(true)
   })
+
+  it('cleans up freshly created integration worktree when mergeBranchNoFf returns non-conflict failure', async () => {
+    const fx = createFixtureRepo()
+    writeFileSync(join(fx.wtA, 'ok.ts'), 'export const ok = 1\n', 'utf8')
+    git(fx.wtA, ['add', 'ok.ts'])
+    git(fx.wtA, ['commit', '-m', 'feat: ok'])
+    await fx.store.saveGroup(makeGroup('grp-a', 'Group A', 'wt-a', 'grp-a-branch'))
+
+    const removed: string[] = []
+    const realGit = createTriadMergeGitOps()
+    const failingOrchestrator = createTriadGroupMergeOrchestrator({
+      store: fx.store,
+      git: {
+        ...realGit,
+        mergeBranchNoFf: async () => ({
+          status: 'failed',
+          code: 'git_merge_failed',
+          message: 'simulated merge error'
+        })
+      },
+      isFolderProject: async () => false,
+      resolveRepoPath: async () => fx.repoDir,
+      resolveWorktreePath: async () => fx.wtA,
+      resolveIntegrationWorktree: async () => null,
+      createIntegrationWorktree: async () => ({
+        ok: true,
+        value: {
+          worktreeId: 'orphan-wt-1',
+          worktreePath: join(fx.root, 'orphan-1'),
+          branch: 'triad-merge-20261228-000100'
+        }
+      }),
+      removeIntegrationWorktree: async (id) => {
+        removed.push(id)
+        return { ok: true }
+      }
+    })
+
+    const res = await failingOrchestrator.executeBigMerge({
+      projectId: 'repo-1',
+      groupIds: ['grp-a'],
+      baseRef: 'main'
+    })
+    expect(res).toMatchObject({ ok: false, code: 'git_merge_failed' })
+    expect(removed).toEqual(['orphan-wt-1'])
+  })
 })

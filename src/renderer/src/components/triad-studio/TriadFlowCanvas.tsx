@@ -45,7 +45,7 @@ const BEAM_COLOR = 'var(--triad-beam)'
 const PANEL_COLOR = 'var(--triad-panel)'
 const DOTS = BackgroundVariant.Dots
 const SNAP_GRID: [number, number] = [16, 16]
-const FIT_PADDING = 0.34
+const FIT_PADDING = 0.44
 const VIEW_FIT = { fitView: true, snapToGrid: true, snapGrid: SNAP_GRID }
 const VIEW_ZOOM = { fitViewOptions: { padding: FIT_PADDING }, minZoom: 0.35, maxZoom: 1.75 }
 type LoopPatch = { condition?: TriadLoopEdgeCondition; maxIterations?: number }
@@ -94,6 +94,7 @@ function TriadFlowCanvasInner(props: TriadFlowCanvasProps): React.JSX.Element {
   const { fitView } = useReactFlow()
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const lastSizeRef = useRef<{ width: number; height: number } | null>(null)
   const [editingLoopId, setEditingLoopId] = useState<string | null>(null)
   const [fitTick, setFitTick] = useState(0)
   useEffect(() => {
@@ -101,7 +102,21 @@ function TriadFlowCanvasInner(props: TriadFlowCanvasProps): React.JSX.Element {
     if (el === null || typeof ResizeObserver === 'undefined') {
       return
     }
-    const observer = new ResizeObserver(() => setFitTick((tick) => tick + 1))
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect
+      if (!rect) {
+        return
+      }
+      const prev = lastSizeRef.current
+      if (
+        prev === null ||
+        Math.abs(rect.width - prev.width) > 40 ||
+        Math.abs(rect.height - prev.height) > 40
+      ) {
+        lastSizeRef.current = { width: rect.width, height: rect.height }
+        setFitTick((tick) => tick + 1)
+      }
+    })
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
@@ -284,7 +299,7 @@ function TriadFlowCanvasInner(props: TriadFlowCanvasProps): React.JSX.Element {
       )}
       <div
         ref={containerRef}
-        className="min-h-[260px] w-full flex-1 overflow-hidden rounded-lg border border-triad-border bg-triad-bg"
+        className="min-h-[340px] w-full flex-1 overflow-hidden rounded-lg border border-triad-border bg-triad-bg"
       >
         <TriadLoopEdgeSelectContext value={selectLoop}>
           <TriadFlowNodeActionsContext value={nodeActions}>
@@ -311,7 +326,7 @@ function TriadFlowCanvasInner(props: TriadFlowCanvasProps): React.JSX.Element {
               {nodes.length >= 6 ? (
                 <MiniMap pannable zoomable nodeColor={BEAM_COLOR} maskColor={PANEL_COLOR} />
               ) : null}
-              <Controls showInteractive={false} position="top-right" />
+              <Controls showInteractive={false} position="bottom-left" />
             </ReactFlow>
           </TriadFlowNodeActionsContext>
         </TriadLoopEdgeSelectContext>

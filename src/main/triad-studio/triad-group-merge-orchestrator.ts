@@ -1,4 +1,5 @@
 import { errorMessage } from '../../shared/errors/error-message'
+import { triadFail } from '../../shared/triad-studio/triad-guards'
 import * as mc from '../../shared/triad-studio/triad-merge-contract'
 import type { TriadGuardResult } from '../../shared/triad-studio/triad-types'
 import type { TriadGroupStore } from './triad-group-store'
@@ -51,11 +52,7 @@ type IntegrationCtx = {
 }
 
 const ok = <T>(value: T): { ok: true; value: T } => ({ ok: true, value })
-const fail = (code: string, message: string): { ok: false; code: string; message: string } => ({
-  ok: false,
-  code,
-  message
-})
+const fail = triadFail
 
 export function createTriadGroupMergeOrchestrator(deps: TriadGroupMergeOrchestratorDeps) {
   const { store, git } = deps
@@ -223,7 +220,16 @@ export function createTriadGroupMergeOrchestrator(deps: TriadGroupMergeOrchestra
       integrationWorktreePath: created.value.worktreePath,
       integrationBranch: created.value.branch
     }
-    return mergeLoop(ctx, [], locked.value.queue, locked.value.gitOpts)
+    const outcome = await mergeLoop(ctx, [], locked.value.queue, locked.value.gitOpts)
+    if (!outcome.ok) {
+      const cleanup = await deps
+        .removeIntegrationWorktree(created.value.worktreeId)
+        .catch((err) => fail('cleanup_failed', errorMessage(err)))
+      return cleanup.ok
+        ? outcome
+        : fail(outcome.code, `${outcome.message} (cleanup failed: ${cleanup.message})`)
+    }
+    return outcome
   }
 
   const completeBigMerge = async (

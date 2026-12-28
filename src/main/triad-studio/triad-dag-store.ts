@@ -1,8 +1,4 @@
-import { randomUUID } from 'node:crypto'
-import { hasErrorCode as isErrorWithCode } from '../../shared/errors/errno-code'
 import { errorMessage } from '../../shared/errors/error-message'
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
 import {
   TRIAD_DAG_SCHEMA_VERSION,
   createDefaultTriadDagTemplate,
@@ -11,11 +7,13 @@ import {
   type TriadDagNode,
   type TriadDagTemplate
 } from '../../shared/triad-studio/triad-dag-contract'
+import { isRecord } from '../../shared/triad-studio/triad-guards'
 import {
   validateTriadLoopEdges,
   validateTriadNodePosition
 } from '../../shared/triad-studio/triad-workflow-graph'
 import { validateTriadNodeExecutionFields } from '../../shared/triad-studio/triad-project-binding'
+import { readJsonFileOrNull, writeJsonFileAtomic } from './triad-json-store'
 
 export type TriadDagTemplatesLoadResult = {
   ok: boolean
@@ -27,20 +25,6 @@ export type TriadDagStore = {
   loadTemplates: () => Promise<TriadDagTemplatesLoadResult>
   saveTemplate: (template: TriadDagTemplate) => Promise<TriadDagTemplate>
   deleteTemplate: (templateId: string) => Promise<TriadDagTemplatesLoadResult>
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
-async function unlinkIfPresent(path: string): Promise<void> {
-  try {
-    await unlink(path)
-  } catch (error) {
-    if (!isErrorWithCode(error, 'ENOENT')) {
-      throw error
-    }
-  }
 }
 
 function failedLoad(warning: string): TriadDagTemplatesLoadResult {
@@ -208,31 +192,19 @@ function parseTemplates(raw: string): TriadDagTemplatesLoadResult {
 export function createTriadDagStore(filePath: string): TriadDagStore {
   let writeQueue: Promise<void> = Promise.resolve()
 
-  const writeTemplates = async (templates: TriadDagTemplate[]): Promise<void> => {
-    await mkdir(dirname(filePath), { recursive: true })
-    const tempPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`
-    let renamed = false
-    try {
-      await writeFile(tempPath, JSON.stringify(templates, null, 2), 'utf8')
-      await rename(tempPath, filePath)
-      renamed = true
-    } finally {
-      if (!renamed) {
-        await unlinkIfPresent(tempPath)
-      }
-    }
-  }
+  const writeTemplates = (templates: TriadDagTemplate[]): Promise<void> =>
+    writeJsonFileAtomic(filePath, templates)
 
   const loadTemplates = async (): Promise<TriadDagTemplatesLoadResult> => {
-    let raw: string
+    let raw: string | null
     try {
-      raw = await readFile(filePath, 'utf8')
+      raw = await readJsonFileOrNull(filePath)
     } catch (error) {
-      if (isErrorWithCode(error, 'ENOENT')) {
-        return { ok: true, templates: [createDefaultTriadDagTemplate()], warnings: [] }
-      }
       const message = errorMessage(error)
       return failedLoad(`failed to read DAG templates: ${message}`)
+    }
+    if (raw === null) {
+      return { ok: true, templates: [createDefaultTriadDagTemplate()], warnings: [] }
     }
     return parseTemplates(raw)
   }

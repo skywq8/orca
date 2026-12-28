@@ -1,3 +1,4 @@
+import { errorMessage } from '../../shared/errors/error-message'
 import { TRIAD_LIVE_EVENT_CHANNEL } from '../../shared/triad-studio/triad-live-events'
 import { mainProcessState } from '../startup/main-process-state'
 import { sendToAllFullWindows } from '../window/app-window-routing'
@@ -43,7 +44,8 @@ async function readLatestAssistantText(sessionId: string): Promise<string | null
         return entry.text
       }
     }
-  } catch {
+  } catch (error) {
+    console.warn('[triad-live] readLatestAssistantText failed:', errorMessage(error))
     return null
   }
   return null

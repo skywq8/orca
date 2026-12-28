@@ -39,9 +39,9 @@ function loopEdgePath(
   laneIndex: number
 ): { path: string; labelX: number; labelY: number } {
   const goTop = sourceY < targetY
-  const offset = 84 + Math.floor(laneIndex / 2) * 28
-  const side = 26
-  const radius = 14
+  const offset = 40 + Math.floor(laneIndex / 2) * 24
+  const side = 18
+  const radius = 12
   const entryX = sourceX + side
   const exitX = targetX - side
   const railY = goTop ? Math.min(sourceY, targetY) - offset : Math.max(sourceY, targetY) + offset

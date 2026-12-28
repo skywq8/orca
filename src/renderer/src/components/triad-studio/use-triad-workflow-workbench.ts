@@ -7,8 +7,8 @@ import {
   type TriadDagTemplate
 } from '../../../../shared/triad-studio/triad-dag-contract'
 import type { TriadDagRunRecord } from '../../../../shared/triad-studio/triad-dag-run-history'
+import type { TriadDagNodeRuntimePayload } from '../../../../shared/triad-studio/triad-phase2-channels'
 import { applyTriadLoopRework as applyRework } from '../../../../shared/triad-studio/triad-workflow-graph'
-import { autoRunSignature, withRunGoal } from './TriadDagTemplateSettings'
 import { refreshTriadRunDiffs, useTriadDagRunSync } from './use-triad-dag-run-sync'
 import { evaluateDagAutoRun } from './triad-dag-waves'
 import { withReworkNote } from './triad-flow-presets'
@@ -21,6 +21,20 @@ import {
 import type { TriadWorkflowWorkbenchProps } from './TriadWorkflowWorkbench'
 
 export type TriadStageMode = 'flow' | 'chat' | 'split'
+
+function withRunGoal(template: TriadDagTemplate, goal: string): TriadDagTemplate {
+  const nodes = template.nodes.map((node) => {
+    if (node.kind !== 'agent' || node.dependsOn.length > 0) {
+      return node
+    }
+    const base = node.promptTemplate?.trim() ?? ''
+    return { ...node, promptTemplate: base.length === 0 ? goal : `${base}\n\nTask:\n${goal}` }
+  })
+  return { ...template, nodes }
+}
+
+const autoRunSignature = (states: readonly TriadDagNodeRuntimePayload[]): string =>
+  states.map((s) => `${s.nodeId}:${s.status}:${s.operationId ?? ''}:${s.attemptCount}`).join('|')
 
 export function useTriadWorkflowWorkbench(props: TriadWorkflowWorkbenchProps) {
   const { template, onChangeTemplate, projectId } = props

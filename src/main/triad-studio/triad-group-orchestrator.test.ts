@@ -13,7 +13,8 @@ import {
 import { TriadUnauthorizedSenderError } from '../../shared/triad-studio/triad-ipc-guard'
 import type { TriadRoleMap } from '../../shared/triad-studio/triad-types'
 import type { TriadDagNodeExecution } from './triad-dag-engine'
-import { registerTriadGroupIpcHandlers } from './triad-group-ipc'
+import { abortTriadRunSessions, registerTriadGroupIpcHandlers } from './triad-group-ipc'
+import { createTriadLiveSessionBridge } from './triad-live-event-bus'
 import { createTriadGroupOrchestrator } from './triad-group-orchestrator'
 import { createTriadGroupStore } from './triad-group-store'
 
@@ -192,5 +193,159 @@ describe('registerTriadGroupIpcHandlers', () => {
       ok: false,
       code: 'invalid_payload'
     })
+  })
+})
+
+describe('group lifecycle, journaled gating, and bulk worktree diffs', () => {
+  it('stops bound sessions on cancelGroup, refuses draft reset on stop failure, keeps journaled running, syncs async frames, and avoids N+1 worktree lookup', async () => {
+    const store = createTriadGroupStore(await createTempFile())
+    await store.saveGroup(makeGroup('j1', { tier: 't0-solo', templateId: 't0-solo-flow' }))
+    await store.saveGroup(
+      makeGroup('j2', { tier: 't0-solo', templateId: 't0-solo-flow', pinnedWorktreeId: 'wt-2' })
+    )
+    const stoppedRuns: string[] = []
+    let stopShouldFail = false
+    const resolveSingle = vi.fn(async () => '/repo/single')
+    const listBulk = vi.fn(
+      async () =>
+        new Map([
+          ['wt-1', '/repo/wt-1'],
+          ['wt-2', '/repo/wt-2']
+        ])
+    )
+    const orchestrator = createTriadGroupOrchestrator({
+      store,
+      isFolderProject: async () => false,
+      provisionWorktree: async () => ({ ok: true, value: { worktreeId: 'wt-1', branch: 'grp/1' } }),
+      resolveWorktreePath: resolveSingle,
+      listWorktreePaths: listBulk,
+      readGitStatus: async () => ({ entries: [] }),
+      getRoles: async () => ROLES,
+      runDagNode: async () => ({
+        status: 'journaled',
+        source: 'structured-turn',
+        retryable: false,
+        neverResend: true,
+        requiresManualAction: false
+      }),
+      abortRunSessions: async (runId) => {
+        stoppedRuns.push(runId)
+        return stopShouldFail ? { ok: false, code: 'stop_err', message: 'busy' } : { ok: true }
+      }
+    })
+
+    const started = await orchestrator.startGroup({ groupId: 'j1', concurrencyCap: 2 })
+    expect(started.ok && started.value.group.status).toBe('running')
+
+    stopShouldFail = true
+    expect(await orchestrator.cancelGroup('j1')).toMatchObject({ ok: false, code: 'stop_err' })
+    expect((await store.getGroup('j1'))?.status).toBe('running')
+
+    stopShouldFail = false
+    const cancelled = await orchestrator.cancelGroup('j1')
+    expect(cancelled.ok && cancelled.value.status).toBe('draft')
+    expect(stoppedRuns).toEqual(['run-j1', 'run-j1'])
+
+    await orchestrator.startGroup({ groupId: 'j1', concurrencyCap: 2 })
+    await orchestrator.syncGroupFromNodeEvent({
+      runId: 'run-j1',
+      nodeId: 'executor',
+      status: 'completed'
+    })
+    expect((await store.getGroup('j1'))?.status).toBe('completed')
+
+    await orchestrator.startGroup({ groupId: 'j2', concurrencyCap: 2 })
+    await orchestrator.syncGroupFromNodeEvent({
+      runId: 'run-j2',
+      nodeId: 'executor',
+      status: 'failed',
+      reason: 'boom'
+    })
+    expect((await store.getGroup('j2'))?.status).toBe('failed')
+
+    const diffs = await orchestrator.listGroupDiffs('repo-1')
+    expect(diffs.ok).toBe(true)
+    expect(listBulk).toHaveBeenCalledTimes(1)
+    expect(resolveSingle).not.toHaveBeenCalled()
+  })
+
+  it('keeps failed sessions bound across cancelGroup retries until all sessions stop', async () => {
+    const store = createTriadGroupStore(await createTempFile())
+    await store.saveGroup(
+      makeGroup('p0-cancel', { pinnedWorktreeId: 'wt-p0', branchName: 'grp/p0' })
+    )
+    const liveBus = createTriadLiveSessionBridge({
+      emit: () => {},
+      getHost: () => null,
+      onHostChanged: () => () => {},
+      readLatestAssistantText: async () => null,
+      threadStore: {
+        appendMessage: async () => ({ ok: false, code: 'unused', message: 'unused' })
+      }
+    })
+    const attempts: string[] = []
+    let s2CanStop = false
+    const adapter = {
+      stopSession: async (sessionId: string) => {
+        attempts.push(sessionId)
+        if (sessionId === 's2' && !s2CanStop) {
+          return { ok: false as const, code: 'stop_busy', message: 'still running' }
+        }
+        return { ok: true as const, value: undefined }
+      }
+    }
+    const orchestrator = createTriadGroupOrchestrator({
+      store,
+      isFolderProject: async () => false,
+      provisionWorktree: async () => ({
+        ok: true,
+        value: { worktreeId: 'wt-p0', branch: 'grp/p0' }
+      }),
+      resolveWorktreePath: async () => null,
+      readGitStatus: async () => ({ entries: [] }),
+      getRoles: async () => ROLES,
+      runDagNode: async () => ({
+        status: 'journaled',
+        source: 'structured-turn',
+        retryable: false,
+        neverResend: true,
+        requiresManualAction: false
+      }),
+      abortRunSessions: (runId) => abortTriadRunSessions(runId, liveBus, adapter)
+    })
+
+    const started = await orchestrator.startGroup({ groupId: 'p0-cancel', concurrencyCap: 2 })
+    expect(started.ok && started.value.group.status).toBe('running')
+    const runId = started.ok ? (started.value.group.runId ?? '') : ''
+    liveBus.bindSession('s1', {
+      kind: 'dag-node',
+      runId,
+      nodeId: 'coordinator',
+      label: 'Coordinator',
+      attemptCount: 1
+    })
+    liveBus.bindSession('s2', {
+      kind: 'dag-node',
+      runId,
+      nodeId: 'executor',
+      label: 'Executor',
+      attemptCount: 1
+    })
+
+    const first = await orchestrator.cancelGroup('p0-cancel')
+    expect(first).toMatchObject({ ok: false, code: 'group_cancel_stop_failed' })
+    expect(liveBus.getBoundSessionIdsForRun(runId)).toEqual(['s2'])
+    expect((await store.getGroup('p0-cancel'))?.status).toBe('running')
+
+    const second = await orchestrator.cancelGroup('p0-cancel')
+    expect(second).toMatchObject({ ok: false, code: 'group_cancel_stop_failed' })
+    expect(liveBus.getBoundSessionIdsForRun(runId)).toEqual(['s2'])
+    expect((await store.getGroup('p0-cancel'))?.status).toBe('running')
+
+    s2CanStop = true
+    const third = await orchestrator.cancelGroup('p0-cancel')
+    expect(third.ok && third.value.status).toBe('draft')
+    expect(liveBus.getBoundSessionIdsForRun(runId)).toEqual([])
+    expect(attempts).toEqual(['s1', 's2', 's2', 's2'])
   })
 })

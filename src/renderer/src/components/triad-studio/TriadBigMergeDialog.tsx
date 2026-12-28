@@ -1,6 +1,5 @@
 import { Check, Copy, ExternalLink, GitMerge, SearchCheck, ShieldAlert } from 'lucide-react'
 import { Suspense, useState } from 'react'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { ConflictSummaryCard } from '@/components/right-sidebar/source-control/listing/conflict-status-cards'
 import { BaseRefPicker } from '@/components/source-control/BaseRefPicker'
 import { Button } from '@/components/ui/button'
@@ -14,15 +13,8 @@ import type { AgentSessionContinuationRequest } from '../../../../shared/agent-s
 import { buildResolveConflictsPrompt } from '../../../../shared/source-control/recovery/source-control-conflict-prompts'
 import type { TriadGroupRecord } from '../../../../shared/triad-studio/triad-group-contract'
 import type * as mc from '../../../../shared/triad-studio/triad-merge-contract'
+import { LazyContinuationDialog } from './triad-display-labels'
 import type { TriadProjectOption } from './triad-studio-selectors'
-
-const ContinuationDlg = lazyWithRetry(
-  () =>
-    import('@/components/agent-session-continuation/AgentSessionContinuationDialog').then((m) => ({
-      default: m.AgentSessionContinuationDialog
-    })),
-  { reloadKey: 'triad-big-merge-continuation-dialog' }
-)
 
 export type TriadBigMergeDialogProps = {
   open: boolean
@@ -38,7 +30,7 @@ const ALERT = 'rounded-md border border-triad-ember/60 p-2 text-2xs text-triad-d
 const OK_BOX =
   'space-y-2 rounded-md border border-triad-signal/40 bg-triad-panel-field p-2.5 text-2xs'
 const PRE =
-  'max-h-36 overflow-auto rounded border border-triad-border bg-triad-bg p-2 whitespace-pre-wrap text-triad-text-1 scrollbar-sleek'
+  'max-h-48 overflow-auto rounded border border-triad-border bg-triad-bg p-2 whitespace-pre-wrap text-triad-text-1 scrollbar-sleek'
 
 function makeContReq(
   s: mc.TriadMergeSessionState,
@@ -97,6 +89,8 @@ export function TriadBigMergeDialog(props: TriadBigMergeDialogProps): React.JSX.
   const [snap, setSnap] = useState(true)
   const [copied, setCopied] = useState(false)
   const [copyErr, setCopyErr] = useState(false)
+  const [navErr, setNavErr] = useState<string | null>(null)
+  const [lastPreKey, setLastPreKey] = useState<string | null>(null)
   const [contReq, setContReq] = useState<AgentSessionContinuationRequest | null>(null)
   const setTriadModeOpen = useTriadStudioStore((s) => s.setTriadModeOpen)
   const m = useTriadMergeStore(
@@ -113,10 +107,17 @@ export function TriadBigMergeDialog(props: TriadBigMergeDialogProps): React.JSX.
     }))
   )
 
+  const preKey = `${[...sel].sort().join(',')}|${ref ?? ''}`
   const openInOrca = async (worktreeId: string): Promise<void> => {
-    if ((await window.api?.triad?.openInOrca({ worktreeId }))?.ok) {
+    const res = await window.api?.triad?.openInOrca({ worktreeId })
+    if (res?.ok) {
+      setNavErr(null)
       onOpenChange(false)
       setTriadModeOpen(false)
+    } else {
+      setNavErr(
+        res?.message ?? t('triad.web.desktopOnly', 'Triad Mode requires the Orca desktop app.')
+      )
     }
   }
   const onDlgChange = (next: boolean): void => {
@@ -125,8 +126,10 @@ export function TriadBigMergeDialog(props: TriadBigMergeDialogProps): React.JSX.
     }
     onOpenChange(next)
   }
-  const onPre = () =>
+  const onPre = () => {
+    setLastPreKey(preKey)
     void m.runPre({ projectId: project.id, groupIds: sel, ...(ref && { baseRef: ref }) })
+  }
   const onExec = () =>
     void m
       .runExec({
@@ -190,11 +193,12 @@ export function TriadBigMergeDialog(props: TriadBigMergeDialogProps): React.JSX.
     )
   }
 
-  const preMap = new Map((m.pre?.groups ?? []).map((i) => [i.groupId, i]))
+  const freshPre = lastPreKey === preKey ? m.pre : null
+  const preMap = new Map((freshPre?.groups ?? []).map((i) => [i.groupId, i]))
   const busy = m.busy !== null
   const ses = m.ses
   const locked = busy || ses?.status === 'conflicted' || ses?.status === 'merged'
-  const blocked = (m.pre?.blockedSecretCount ?? 0) > 0
+  const blocked = (freshPre?.blockedSecretCount ?? 0) > 0
   const workTxt = t('triad.bigMerge.working', 'Working...')
   const descTxt = t(
     'triad.bigMerge.description',
@@ -251,50 +255,54 @@ export function TriadBigMergeDialog(props: TriadBigMergeDialogProps): React.JSX.
               />
             </div>
 
-            <div className="space-y-1.5">
-              <div className="text-2xs font-medium text-triad-text-2">
-                {t('triad.bigMerge.selectGroups', 'Demand groups to merge')}
-              </div>
-              {eligible.length === 0 ? (
-                <p className="rounded-md border border-dashed border-triad-border p-3 text-2xs text-triad-text-3">
-                  {emptyTxt}
-                </p>
-              ) : (
-                <div className="max-h-44 space-y-1.5 overflow-y-auto scrollbar-sleek">
-                  {eligible.map((item) => {
-                    const pre = preMap.get(item.id)
-                    const onCheck = (v: boolean | 'indeterminate') =>
-                      setSel((p) =>
-                        v === true ? [...new Set([...p, item.id])] : p.filter((x) => x !== item.id)
-                      )
-                    return (
-                      <label key={item.id} data-triad-merge-group-row={item.id} className={ROW}>
-                        <Checkbox
-                          size="sm"
-                          checked={sel.includes(item.id)}
-                          disabled={locked}
-                          onCheckedChange={onCheck}
-                        />
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="flex items-center gap-1.5">
-                            <span className="truncate font-medium text-triad-text-1">
-                              {item.title}
-                            </span>
-                            <span className="shrink-0 rounded bg-triad-bg px-1 text-triad-text-3">
-                              {item.tier.slice(0, 2).toUpperCase()}
-                            </span>
-                          </div>
-                          {item.branchName && (
-                            <div className="truncate text-triad-text-3">{item.branchName}</div>
-                          )}
-                          {pre ? <PreviewBadges t={t} pre={pre} /> : null}
-                        </div>
-                      </label>
-                    )
-                  })}
+            {ses?.status === 'merged' ? null : (
+              <div className="space-y-1.5">
+                <div className="text-2xs font-medium text-triad-text-2">
+                  {t('triad.bigMerge.selectGroups', 'Demand groups to merge')}
                 </div>
-              )}
-            </div>
+                {eligible.length === 0 ? (
+                  <p className="rounded-md border border-dashed border-triad-border p-3 text-2xs text-triad-text-3">
+                    {emptyTxt}
+                  </p>
+                ) : (
+                  <div className="max-h-44 space-y-1.5 overflow-y-auto scrollbar-sleek">
+                    {eligible.map((item) => {
+                      const pre = preMap.get(item.id)
+                      const onCheck = (v: boolean | 'indeterminate') =>
+                        setSel((p) =>
+                          v === true
+                            ? [...new Set([...p, item.id])]
+                            : p.filter((x) => x !== item.id)
+                        )
+                      return (
+                        <label key={item.id} data-triad-merge-group-row={item.id} className={ROW}>
+                          <Checkbox
+                            size="sm"
+                            checked={sel.includes(item.id)}
+                            disabled={locked}
+                            onCheckedChange={onCheck}
+                          />
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex items-center gap-1.5">
+                              <span className="truncate font-medium text-triad-text-1">
+                                {item.title}
+                              </span>
+                              <span className="shrink-0 rounded bg-triad-bg px-1 text-triad-text-3">
+                                {item.tier.slice(0, 2).toUpperCase()}
+                              </span>
+                            </div>
+                            {item.branchName && (
+                              <div className="truncate text-triad-text-3">{item.branchName}</div>
+                            )}
+                            {pre ? <PreviewBadges t={t} pre={pre} /> : null}
+                          </div>
+                        </label>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
 
             <label className="flex cursor-pointer items-center gap-2 text-2xs text-triad-text-2">
               <Checkbox
@@ -306,9 +314,9 @@ export function TriadBigMergeDialog(props: TriadBigMergeDialogProps): React.JSX.
               <span>{snapTxt}</span>
             </label>
 
-            {m.err && (
+            {(m.err ?? navErr) && (
               <p role="alert" className={ALERT}>
-                {m.err}
+                {m.err ?? navErr}
               </p>
             )}
 
@@ -392,7 +400,7 @@ export function TriadBigMergeDialog(props: TriadBigMergeDialogProps): React.JSX.
 
       {contReq && (
         <Suspense fallback={null}>
-          <ContinuationDlg
+          <LazyContinuationDialog
             open
             request={contReq}
             onOpenChange={(n) => !n && setContReq(null)}

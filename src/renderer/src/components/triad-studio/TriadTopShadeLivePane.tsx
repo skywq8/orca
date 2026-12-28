@@ -1,5 +1,6 @@
 import { Suspense, useMemo, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { NativeChatComposerEditorOwner } from '@/components/native-chat/composer/editor/native-chat-composer-editor-owner'
 import { NativeChatHostOutageOwner } from '@/components/native-chat/host-access/native-chat-host-outage-owner'
 import { NativeChatPaneLifetime } from '@/components/native-chat/pane/ownership/native-chat-pane-lifetime'
@@ -7,6 +8,7 @@ import { NativeChatViewTabContext } from '@/components/native-chat/pane/ownershi
 import { ActivityPortalContainer } from '@/components/ui/activity-portal-container'
 import { useTranslate } from '@/i18n/use-translate'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { cn } from '@/lib/class-names'
@@ -65,7 +67,22 @@ export function TriadTopShadeLivePane(props: TriadTopShadeLivePaneProps): React.
     }
     return { tabId: `triad-dag-${nodeId}`, worktreeId, conversation: sessionId }
   }, [nodeId, worktreeId, sessionId])
-  const target = useMemo(() => structuredAgentSessionTargetForHost(LOCAL_EXECUTION_HOST_ID), [])
+  const executionHostId = useAppStoreKey('worktreesByRepo', (byRepo) => {
+    if (worktreeId === undefined) {
+      return LOCAL_EXECUTION_HOST_ID
+    }
+    for (const rows of Object.values(byRepo)) {
+      const hit = rows.find((item) => item.id === worktreeId)
+      if (hit) {
+        return hit.hostId
+      }
+    }
+    return LOCAL_EXECUTION_HOST_ID
+  })
+  const target = useMemo(
+    () => structuredAgentSessionTargetForHost(executionHostId),
+    [executionHostId]
+  )
   const session =
     opened && target !== null && viewTab !== null && sessionId !== undefined
       ? { target, viewTab, sessionId }
@@ -136,7 +153,15 @@ export function TriadTopShadeLivePane(props: TriadTopShadeLivePaneProps): React.
           <div className="text-xs font-medium text-triad-text-1">{labels.emptyTitle}</div>
           <p className="text-2xs text-triad-text-2">{labels.emptyBody}</p>
           <div className="pt-1 text-2xs font-medium text-triad-text-2">{labels.latestSummary}</div>
-          <p className="text-2xs text-triad-text-3">{summary ?? labels.noSummary}</p>
+          {summary ? (
+            <CommentMarkdown
+              content={summary}
+              variant="document"
+              className="text-xs text-triad-text-2"
+            />
+          ) : (
+            <p className="text-2xs text-triad-text-3">{labels.noSummary}</p>
+          )}
         </div>
       ) : null}
       {expanded && !fillHeight ? (

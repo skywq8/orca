@@ -1,3 +1,5 @@
+import { errorMessage } from '../../shared/errors/error-message'
+import { triadFail } from '../../shared/triad-studio/triad-guards'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type {
   TriadGuardResult,
@@ -31,14 +33,9 @@ export type TriadOrchestrationAdapter = {
   now?: () => number
 }
 
-import { errorMessage } from '../../shared/errors/error-message'
 export { errorMessage }
 
-export const fail = (code: string, message: string): TriadGuardResult<never> => ({
-  ok: false,
-  code,
-  message
-})
+export const fail = triadFail
 
 export type ProvisionedEntry = {
   id: string

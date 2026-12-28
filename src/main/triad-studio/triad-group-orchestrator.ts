@@ -17,6 +17,8 @@ import type {
   TriadStartGroupInput,
   TriadStartGroupResult
 } from '../../shared/triad-studio/triad-group-preload-types'
+import { triadFail } from '../../shared/triad-studio/triad-guards'
+import type { TriadLiveDagNodeFrame } from '../../shared/triad-studio/triad-live-events'
 import type { TriadGuardResult, TriadRoleMap } from '../../shared/triad-studio/triad-types'
 import { createTriadTierWorkflowTemplate } from '../../shared/triad-studio/triad-workflow-templates'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -38,9 +40,11 @@ export type TriadGroupOrchestratorDeps = {
     agent: string
   }) => Promise<TriadGuardResult<{ worktreeId: string; branch?: string }>>
   resolveWorktreePath: (worktreeId: string) => Promise<string | null>
+  listWorktreePaths?: (projectId: string) => Promise<ReadonlyMap<string, string>>
   readGitStatus: (worktreePath: string) => Promise<GitStatusSource>
   getRoles: () => Promise<TriadRoleMap>
   runDagNode: TriadDagNodeRunner
+  abortRunSessions?: (runId: string) => Promise<TriadGuardResult>
   registerRunTemplate?: (runId: string, template: TriadDagTemplate) => void
   now?: () => number
 }
@@ -50,14 +54,13 @@ export type TriadGroupOrchestrator = {
   cancelGroup: (groupId: string) => Promise<TriadGuardResult<TriadGroupRecord>>
   auditGroupScope: (groupId: string) => Promise<TriadGuardResult<TriadScopeAuditResult>>
   listGroupDiffs: (projectId: string) => Promise<TriadGroupDiffMapResult>
+  syncGroupFromNodeEvent: (
+    frame: Pick<TriadLiveDagNodeFrame, 'runId' | 'nodeId' | 'status' | 'reason'>
+  ) => Promise<void>
 }
 
 const ACTIVE = new Set(['running', 'awaiting_gate'])
-const fail = (code: string, message: string): TriadGuardResult<never> => ({
-  ok: false,
-  code,
-  message
-})
+const fail = triadFail
 
 function buildGroupTemplate(group: TriadGroupRecord): TriadDagTemplate {
   const base = createTriadTierWorkflowTemplate(group.tier)
@@ -83,6 +86,7 @@ export function createTriadGroupOrchestrator(
   deps: TriadGroupOrchestratorDeps
 ): TriadGroupOrchestrator {
   const now = (): number => deps.now?.() ?? Date.now()
+  const runProgress = new Map<string, { total: number; done: Set<string> }>()
 
   const failGroup = async (
     group: TriadGroupRecord,
@@ -176,11 +180,21 @@ export function createTriadGroupOrchestrator(
         step.message ?? 'Group step failed.'
       )
     }
+    const confirmedDone = step.states.filter(
+      (s) => s.status === 'completed' && s.deliveryStatus !== 'journaled'
+    )
+    runProgress.set(running.runId, {
+      total: template.nodes.length,
+      done: new Set(confirmedDone.map((s) => s.nodeId))
+    })
     const status = step.states.some((s) => s.status === 'awaiting_gate')
       ? 'awaiting_gate'
-      : step.states.length > 0 && step.states.every((s) => s.status === 'completed')
+      : step.states.length > 0 && confirmedDone.length === step.states.length
         ? 'completed'
         : 'running'
+    if (status === 'completed') {
+      runProgress.delete(running.runId)
+    }
     const done = await deps.store.saveGroup({ ...running, status, updatedAt: now() })
     if (!done.ok) {
       return done
@@ -191,14 +205,48 @@ export function createTriadGroupOrchestrator(
     }
   }
 
+  const resetGroupDraft = async (group: TriadGroupRecord) => {
+    runProgress.delete(group.runId)
+    const next: TriadGroupRecord = { ...group, status: 'draft', updatedAt: now() }
+    Reflect.deleteProperty(next, 'error')
+    return deps.store.saveGroup(next)
+  }
+
   const cancelGroup = async (groupId: string): Promise<TriadGuardResult<TriadGroupRecord>> => {
     const group = await deps.store.getGroup(groupId)
     if (!group) {
       return fail('group_not_found', `Group ${groupId} was not found.`)
     }
-    const next: TriadGroupRecord = { ...group, status: 'draft', updatedAt: now() }
-    Reflect.deleteProperty(next, 'error')
-    return deps.store.saveGroup(next)
+    const aborted = await deps.abortRunSessions?.(group.runId)
+    return aborted && !aborted.ok ? aborted : resetGroupDraft(group)
+  }
+
+  const syncGroupFromNodeEvent = async (
+    frame: Pick<TriadLiveDagNodeFrame, 'runId' | 'nodeId' | 'status' | 'reason'>
+  ): Promise<void> => {
+    const loaded = await deps.store.loadGroups()
+    const group = loaded.ok
+      ? loaded.groups.find((g) => g.runId === frame.runId && ACTIVE.has(g.status))
+      : undefined
+    if (!group) {
+      return
+    }
+    if (frame.status === 'failed') {
+      runProgress.delete(group.runId)
+      await failGroup(group, 'group_node_failed', frame.reason ?? 'Node execution failed.')
+    } else if (frame.status === 'cancelled') {
+      await resetGroupDraft(group)
+    } else if (frame.status === 'completed') {
+      const tracker = runProgress.get(group.runId)
+      if (!tracker) {
+        return
+      }
+      tracker.done.add(frame.nodeId)
+      if (tracker.done.size >= tracker.total) {
+        runProgress.delete(group.runId)
+        await deps.store.saveGroup({ ...group, status: 'completed', updatedAt: now() })
+      }
+    }
   }
 
   const auditGroupScope = async (
@@ -231,6 +279,7 @@ export function createTriadGroupOrchestrator(
     if (!loaded.ok) {
       return { ok: false, diffs: {}, error: loaded.warnings.join('; ') }
     }
+    const pathMap = deps.listWorktreePaths ? await deps.listWorktreePaths(projectId) : null
     const diffs: Record<string, TriadWorktreeDiffSummary> = {}
     for (const group of loaded.groups) {
       const worktreeId = group.pinnedWorktreeId
@@ -238,7 +287,9 @@ export function createTriadGroupOrchestrator(
         continue
       }
       try {
-        const wtPath = await deps.resolveWorktreePath(worktreeId)
+        const wtPath = pathMap
+          ? (pathMap.get(worktreeId) ?? null)
+          : await deps.resolveWorktreePath(worktreeId)
         if (wtPath) {
           diffs[group.id] = summarizeGitStatusForTriadNode(
             worktreeId,
@@ -259,5 +310,5 @@ export function createTriadGroupOrchestrator(
     return { ok: true, diffs }
   }
 
-  return { startGroup, cancelGroup, auditGroupScope, listGroupDiffs }
+  return { startGroup, cancelGroup, auditGroupScope, listGroupDiffs, syncGroupFromNodeEvent }
 }

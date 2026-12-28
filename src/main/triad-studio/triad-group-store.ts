@@ -1,7 +1,4 @@
-import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
-import { hasErrorCode } from '../../shared/errors/errno-code'
+import { resolve } from 'node:path'
 import { errorMessage } from '../../shared/errors/error-message'
 import {
   validateTriadGroupRecord,
@@ -9,6 +6,7 @@ import {
 } from '../../shared/triad-studio/triad-group-contract'
 import type { TriadGroupsListResult } from '../../shared/triad-studio/triad-group-preload-types'
 import type { TriadGuardResult } from '../../shared/triad-studio/triad-types'
+import { readJsonFileOrNull, writeJsonFileAtomic } from './triad-json-store'
 
 export type TriadGroupStore = {
   loadGroups: (projectId?: string) => Promise<TriadGroupsListResult>
@@ -18,16 +16,6 @@ export type TriadGroupStore = {
 }
 
 const MAX_GROUPS = 200
-
-async function unlinkIfPresent(path: string): Promise<void> {
-  try {
-    await unlink(path)
-  } catch (error) {
-    if (!hasErrorCode(error, 'ENOENT')) {
-      throw error
-    }
-  }
-}
 
 function upsertGroup(
   groups: readonly TriadGroupRecord[],
@@ -63,30 +51,18 @@ function parseGroups(raw: string): TriadGroupsListResult {
 export function createTriadGroupStore(filePath: string): TriadGroupStore {
   let writeQueue: Promise<void> = Promise.resolve()
 
-  const writeAll = async (groups: readonly TriadGroupRecord[]): Promise<void> => {
-    await mkdir(dirname(filePath), { recursive: true })
-    const tmp = `${filePath}.${process.pid}.${randomUUID()}.tmp`
-    let renamed = false
-    try {
-      await writeFile(tmp, JSON.stringify(groups, null, 2), 'utf8')
-      await rename(tmp, filePath)
-      renamed = true
-    } finally {
-      if (!renamed) {
-        await unlinkIfPresent(tmp)
-      }
-    }
-  }
+  const writeAll = (groups: readonly TriadGroupRecord[]): Promise<void> =>
+    writeJsonFileAtomic(filePath, groups)
 
   const loadGroups = async (projectId?: string): Promise<TriadGroupsListResult> => {
-    let raw: string
+    let raw: string | null
     try {
-      raw = await readFile(filePath, 'utf8')
+      raw = await readJsonFileOrNull(filePath)
     } catch (error) {
-      if (hasErrorCode(error, 'ENOENT')) {
-        return { ok: true, groups: [], warnings: [] }
-      }
       return { ok: false, groups: [], warnings: [`failed to read groups: ${errorMessage(error)}`] }
+    }
+    if (raw === null) {
+      return { ok: true, groups: [], warnings: [] }
     }
     const parsed = parseGroups(raw)
     if (!parsed.ok) {

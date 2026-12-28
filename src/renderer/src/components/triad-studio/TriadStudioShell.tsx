@@ -7,17 +7,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useTriadPhase2Store } from '@/store/triad-studio/triad-phase2-store'
 import { useTriadDagRunStore } from '@/store/triad-studio/triad-dag-run-store'
+import { useTriadPhase2Store } from '@/store/triad-studio/triad-phase2-store'
 import { useTriadPlaybookMetaStore } from '@/store/triad-studio/triad-playbook-meta-store'
 import { useTriadStudioStore } from '@/store/triad-studio/triad-studio-store'
-import * as dag from '../../../../shared/triad-studio/triad-dag-contract'
+import type { TriadDagTemplate } from '../../../../shared/triad-studio/triad-dag-contract'
 import type { TriadGroupRecord } from '../../../../shared/triad-studio/triad-group-contract'
-import * as playbookMeta from '../../../../shared/triad-studio/triad-playbook-meta'
-import {
-  createTriadBuiltinWorkflowTemplates,
-  createTriadTierWorkflowTemplate
-} from '../../../../shared/triad-studio/triad-workflow-templates'
+import type { TriadRoleMap, TriadRunRecord } from '../../../../shared/triad-studio/triad-types'
+import { createTriadTierWorkflowTemplate } from '../../../../shared/triad-studio/triad-workflow-templates'
 import { TriadArenaStage } from './TriadArenaStage'
 import { TriadCompanionPanel } from './TriadCompanionPanel'
 import { TriadConfigDrawer } from './TriadConfigDrawer'
@@ -28,286 +25,77 @@ import { TriadOverviewMenu } from './TriadOverviewMenu'
 import { TriadPipelineStage } from './TriadPipelineStage'
 import { TriadPlaybookDialog } from './TriadPlaybookDialog'
 import { TriadProjectBootstrapBar } from './TriadProjectBootstrapBar'
+import { TriadShellDiagnosticsBanner, TriadShellStatusCard } from './TriadShellStatusView'
 import { TriadTopbar } from './TriadTopbar'
 import { TriadWorkflowWorkbench } from './TriadWorkflowWorkbench'
 import type { TriadCompanionTab } from './triad-companion-model'
 import { mergeTriadDetectedAgents } from './triad-flow-mapper'
+import type { TriadProjectOption } from './triad-studio-selectors'
 import { useTriadProjectLinkage } from './use-triad-project-linkage'
+import { createInitialTriadTemplate, useTriadShellPlaybooks } from './use-triad-shell-playbooks'
 
-const SHEET_CLASS = 'w-[340px] max-w-[92vw]'
+const SHEET_CLS = 'w-[340px] max-w-[92vw]'
 const ROOT = 'absolute inset-0 z-20 flex flex-col overflow-hidden bg-triad-bg text-triad-text-1'
-const STATUS = 'mx-auto mt-6 max-w-md rounded-lg border border-triad-border bg-triad-raised p-6'
-const DIAG_CLASS =
-  'shrink-0 rounded-md border border-triad-ember/60 triad-panel-frost bg-triad-surface/95 p-3 text-xs text-triad-text-2'
 const MAIN_CLASS = 'mx-auto flex min-h-0 w-full flex-1 flex-col gap-4 p-4'
-const HostedAddRepoDialog = lazyWithRetry(
+const AddRepoDlg = lazyWithRetry(
   () => import('@/components/sidebar/project-admission/dialog/AddRepoDialog'),
   { reloadKey: 'triad-hosted-add-repo-dialog' }
 )
 
-type Dag = dag.TriadDagTemplate
-type Meta = playbookMeta.TriadPlaybookMeta
-type DialogState = { kind: 'edit' | 'export' | 'import' | 'saveAs'; template: Dag | undefined }
-
-function unwrapGuard<T>(result: { ok: true; value: T } | { ok: false; message: string }): T {
-  if (!result.ok) {
-    throw new Error(result.message)
-  }
-  return result.value
-}
-
-const first = () => createTriadBuiltinWorkflowTemplates()[0] ?? dag.createDefaultTriadDagTemplate()
-const newId = () => `workflow-${Date.now().toString(36)}`
-
-export default function TriadStudioShell(): React.JSX.Element {
-  const t = useTranslate()
-  const detectedAgentIds = useAppStoreKey('detectedAgentIds')
-  const snapshot = useTriadStudioStore((s) => s.snapshot)
-  const unsupported = useTriadStudioStore((s) => s.capabilities?.supported === false)
-  const loading = useTriadStudioStore((s) => s.loading)
-  const error = useTriadStudioStore((s) => s.error)
-  const metaMap = useTriadPlaybookMetaStore((s) => s.metaMap)
-  const savePlaybookMeta = useTriadPlaybookMetaStore((s) => s.savePlaybookMeta)
-  const isWide = useMediaQuery('(min-width: 80rem)')
-  const [dialog, setDialog] = useState<DialogState | null>(null)
-  const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
-  const [configOpen, setConfigOpen] = useState(false)
-  const [companionTab, setCompanionTab] = useState<TriadCompanionTab | null>(null)
-  const [activeNodeId, setActiveNodeId] = useState<string | null>(null)
-  const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [sheet, setSheet] = useState<'runs' | 'config' | 'companion' | null>(null)
-  const [view, setView] = useState('flow')
-  const [workbenchEpoch, setWorkbenchEpoch] = useState(0)
-  const [focusTitleSignal, setFocusTitleSignal] = useState(0)
-  const [pendingBindProjectId, setPendingBindProjectId] = useState<string | null>(null)
-  const [template, setTemplate] = useState<Dag>(first)
-
-  useEffect(() => {
-    const unsubscribe = useTriadStudioStore.getState().ensureSubscribed()
-    void useTriadStudioStore.getState().refreshSnapshot()
-    void useTriadPhase2Store.getState().loadTemplates()
-    void useTriadPlaybookMetaStore.getState().loadPlaybookMeta()
-    return unsubscribe
-  }, [])
-  useEffect(() => useTriadPhase2Store.getState().subscribeLiveEvents(), [])
-
-  const handleSelectTemplate = (next: Dag): void => {
-    setTemplate(next)
-    setWorkbenchEpoch((epoch) => epoch + 1)
-    setView('flow')
-    setSheet(null)
-    useTriadPhase2Store.getState().resetDagStates()
-  }
-  const linkage = useTriadProjectLinkage({ onApplyTemplate: handleSelectTemplate })
-  const project = linkage.selectedProject
-  const agents = mergeTriadDetectedAgents(detectedAgentIds, snapshot?.detectedAgents)
-  const roles = snapshot?.config.roles ?? null
-  const runs = snapshot?.runs ?? []
-  const selectedRun =
-    runs.find((run) => run.id === selectedRunId) ??
-    runs.find((run) => run.id === snapshot?.activeRunId) ??
+function selectActiveRun(
+  runs: readonly TriadRunRecord[],
+  selectedRunId: string | null,
+  activeRunId: string | null | undefined
+): TriadRunRecord | null {
+  return (
+    (selectedRunId !== null ? runs.find((r) => r.id === selectedRunId) : undefined) ??
+    (activeRunId != null ? runs.find((r) => r.id === activeRunId) : undefined) ??
     [...runs].sort((a, b) => b.createdAt - a.createdAt)[0] ??
     null
-  const ready = !loading && !unsupported && error === null
-  const statusTitle = loading
-    ? t('triad.shell.loading', 'Loading Triad Studio state...')
-    : unsupported
-      ? t('triad.shell.desktopOnlyTitle', 'Desktop Only')
-      : t('triad.shell.errorTitle', 'Failed to load Triad Studio')
-  const body = loading
-    ? null
-    : unsupported
-      ? t(
-          'triad.shell.desktopOnlyBody',
-          'Triad Mode requires the Orca desktop app to orchestrate local worktrees and agent sessions.'
-        )
-      : error
-  const configWarning =
-    snapshot?.configDiagnostics?.loadFailed === true
-      ? t(
-          'triad.shell.configLoadFailed',
-          'The saved Triad config could not be loaded; saving is disabled until the file is fixed.'
-        )
-      : ''
-  const diagText = [configWarning, snapshot?.configDiagnostics?.warnings.join(' · ') ?? '']
-    .filter(Boolean)
-    .join(' · ')
-  const diagTitle = t('triad.shell.configDiagnosticsTitle', 'Triad config needs attention')
+  )
+}
 
-  const refresh = (): void => void useTriadStudioStore.getState().refreshSnapshot()
-  const persistNew = async (src: Dag, name: string, meta?: Meta, keepDefault = false) => {
-    const d = unwrapGuard(playbookMeta.duplicateTriadPlaybook(src, newId(), name, meta, Date.now()))
-    const saved = unwrapGuard(await useTriadPhase2Store.getState().saveTemplate(d.template))
-    const next = keepDefault && meta?.isDefault ? { ...d.meta, isDefault: true } : d.meta
-    unwrapGuard(await savePlaybookMeta({ templateId: saved.id, meta: next }))
-    return saved
-  }
-  const setDefault = (id: string): void =>
-    void savePlaybookMeta({ templateId: id, meta: { ...metaMap[id], isDefault: true } })
-  const duplicate = (source: Dag): void => {
-    const name = t('triad.playbook.copyName', '{{name}} (copy)', { name: source.name })
-    void persistNew(source, name, metaMap[source.id]).then(handleSelectTemplate, () => undefined)
-  }
-  const blankTemplate = (): Dag => {
-    const name = t('triad.sidebar.newFlowName', 'New workflow')
-    return { version: 1, id: newId(), name, maxConcurrency: 1, nodes: [] }
-  }
-  const savePlaybook = async (next: Dag, meta?: Meta): Promise<void> => {
-    if (dialog?.kind === 'saveAs') {
-      const saved = await persistNew(next, next.name, meta, true)
-      if (pendingBindProjectId !== null && pendingBindProjectId === project?.id) {
-        setPendingBindProjectId(null)
-        await linkage.bindPlaybookToProject(saved.id, pendingBindProjectId)
-      }
-      return handleSelectTemplate(saved)
-    }
-    const saved = unwrapGuard(await useTriadPhase2Store.getState().saveTemplate(next))
-    unwrapGuard(await savePlaybookMeta({ templateId: saved.id, meta }))
-    setTemplate((current) => (current.id === saved.id ? saved : current))
-  }
-  const handlePlaybookImport = async (doc: playbookMeta.TriadPlaybookDocument): Promise<void> =>
-    handleSelectTemplate(await persistNew(doc.template, doc.template.name, doc.meta))
-  const [sheetTitle, sheetDescription] = resolveTriadSheetMeta(t, sheet, view)
-  const openDiscuss = (): void => {
-    setView('discuss')
-    setFocusTitleSignal((v) => v + 1)
-  }
-  const onDeleteTemplate = async (templateId: string): Promise<void> => {
-    if ((await useTriadPhase2Store.getState().deleteTemplate(templateId)).ok) {
-      await useTriadPlaybookMetaStore.getState().deletePlaybookMeta(templateId)
-      if (template.id === templateId) {
-        handleSelectTemplate(first())
-      }
-    }
-  }
-  const leftSidebar = (
-    <TriadLeftSidebarPane
-      view={view}
-      project={project}
-      selectedRunId={selectedRun?.id ?? null}
-      onSelectRun={(runId) => {
-        setSelectedRunId(runId)
-        setSheet(null)
-      }}
-      onSelectGroupRecord={(group: TriadGroupRecord) => {
-        setTemplate(createTriadTierWorkflowTemplate(group.tier))
-        setView('flow')
-        setSheet(null)
-      }}
-      template={template}
-      detectedAgents={agents}
-      roles={roles ?? undefined}
-      onSelectTemplate={handleSelectTemplate}
-      onNewTemplate={() => handleSelectTemplate(blankTemplate())}
-      onDuplicateTemplate={duplicate}
-      onEditPlaybook={(target) => setDialog({ kind: 'edit', template: target })}
-      onExportPlaybook={(target) => setDialog({ kind: 'export', template: target })}
-      onImportPlaybook={() => setDialog({ kind: 'import', template: undefined })}
-      onSetDefaultPlaybook={setDefault}
-      onDeleteTemplate={onDeleteTemplate}
-      currentProjectId={project?.id}
-      boundProjectId={linkage.boundPlaybookId}
-      onBindToProject={linkage.bindPlaybookToProject}
-      onUnbindFromProject={linkage.unbindPlaybookFromProject}
-    />
-  )
-  const sidebarPane = <div className="flex w-[280px] shrink-0 flex-col">{leftSidebar}</div>
-  const configDrawer = <TriadConfigDrawer detectedAgents={agents} />
-  const configPane = <div className="flex w-[320px] shrink-0 flex-col">{configDrawer}</div>
-  const selectCompanion = (tab: TriadCompanionTab | null): void => {
-    setCompanionTab(tab)
-    setConfigOpen(false)
-    setSheet(tab === null || isWide ? null : 'companion')
-  }
-  const toggleConfig = (): void => {
-    setCompanionTab(null)
-    if (isWide) {
-      setConfigOpen((open) => !open)
-    } else {
-      setSheet('config')
-    }
-  }
-  const companionPanel =
-    companionTab === null ? null : (
-      <TriadCompanionPanel
-        tab={companionTab}
-        project={project}
-        activeNodeId={activeNodeId}
-        template={template}
-        onClose={() => selectCompanion(null)}
-        className={isWide ? undefined : 'w-full max-w-none border-l-0'}
-      />
-    )
-  const discussView = (
-    <TriadDiscussView
-      selectedProject={project}
-      detectedAgents={agents}
-      focusTitleSignal={focusTitleSignal}
-      onPromoteToFlow={(goal) => {
-        useTriadDagRunStore.getState().setPendingFlowGoal(goal)
-        setView('flow')
-      }}
-    />
-  )
-  const runStage =
-    selectedRun?.mode === 'arena' ? (
-      <TriadArenaStage run={selectedRun} />
-    ) : (
-      <TriadPipelineStage
-        run={selectedRun}
-        roles={roles}
-        onSwitchView={(next) => setView(next === 'dag' ? 'flow' : next)}
-      />
-    )
-  const hostedDialog = <HostedAddRepoDialog hosted={linkage.addProjectController} />
-  const hostedAdd = <Suspense fallback={null}>{hostedDialog}</Suspense>
-  const statusNode = (
-    <div className={STATUS}>
-      <h2 className="text-sm font-semibold text-triad-text-1">{statusTitle}</h2>
-      <p className="mt-2 text-xs break-words text-triad-text-2">{body}</p>
-      {error === null ? null : (
-        <Button className="mt-4" variant="outline" size="sm" onClick={refresh}>
-          {t('triad.shell.retry', 'Retry')}
-        </Button>
-      )}
-    </div>
-  )
-  const diagNode =
-    diagText.length === 0 ? null : (
-      <div role="alert" data-triad-config-diagnostics="" className={DIAG_CLASS}>
-        <p className="font-medium text-triad-text-1">{diagTitle}</p>
-        <p className="mt-1">{diagText}</p>
-      </div>
-    )
-  const sheetSide = sheet === 'config' || sheet === 'companion' ? 'right' : 'left'
-  const narrowSheet = (
-    <SheetUI.Sheet
-      open={sheet !== null}
-      onOpenChange={(open) => (open ? setSheet(sheet) : selectCompanion(null))}
-    >
-      <SheetUI.SheetContent side={sheetSide} className={SHEET_CLASS}>
-        <SheetUI.SheetHeader className="sr-only">
-          <SheetUI.SheetTitle>{sheetTitle}</SheetUI.SheetTitle>
-          <SheetUI.SheetDescription>{sheetDescription}</SheetUI.SheetDescription>
-        </SheetUI.SheetHeader>
-        {sheet === 'companion' ? companionPanel : sheet === 'config' ? configDrawer : leftSidebar}
-      </SheetUI.SheetContent>
-    </SheetUI.Sheet>
-  )
-  const closeTriad = (): void => useTriadStudioStore.getState().setTriadModeOpen(false)
-  const applyBound = (templateId: string): void => {
-    const found = linkage.playbookPool.find((item) => item.id === templateId)
-    if (project && found) {
-      void linkage.bindPlaybookToProject(templateId, project.id).then((err) => {
-        if (err === null) {
-          handleSelectTemplate(found)
-        }
-      })
-    }
-  }
-  const mainContent = (
+type MainTabsProps = {
+  view: string
+  setView: (next: string) => void
+  diagnostics: React.ReactNode
+  project: TriadProjectOption | null
+  linkage: ReturnType<typeof useTriadProjectLinkage>
+  playbooks: ReturnType<typeof useTriadShellPlaybooks>
+  workbenchEpoch: number
+  template: TriadDagTemplate
+  setTemplate: (next: TriadDagTemplate) => void
+  agents: readonly string[]
+  focusTitleSignal: number
+  selectedRun: TriadRunRecord | null
+  roles: TriadRoleMap | null
+  openDiscuss: () => void
+  setActiveNodeId: (id: string | null) => void
+  selectCompanion: (tab: TriadCompanionTab | null) => void
+}
+
+function TriadShellMainTabs({
+  view,
+  setView,
+  diagnostics,
+  project,
+  linkage,
+  playbooks,
+  workbenchEpoch,
+  template,
+  setTemplate,
+  agents,
+  focusTitleSignal,
+  selectedRun,
+  roles,
+  openDiscuss,
+  setActiveNodeId,
+  selectCompanion
+}: MainTabsProps): React.JSX.Element {
+  const t = useTranslate()
+  return (
     <main className={`${MAIN_CLASS} ${view === 'flow' ? 'min-w-0' : 'max-w-5xl'}`}>
-      {diagNode}
+      {diagnostics}
       <Tabs value={view} onValueChange={setView} className="min-h-0 flex-1">
         <div className="flex shrink-0 items-center justify-between gap-2">
           <TabsList className="shrink-0">
@@ -330,12 +118,10 @@ export default function TriadStudioShell(): React.JSX.Element {
               projectLabel={project.label}
               playbooks={linkage.playbookPool}
               error={linkage.bindError}
-              onNewTeam={() => {
-                setPendingBindProjectId(project.id)
-                linkage.dismissBootstrapBar()
-                handleSelectTemplate(blankTemplate())
-              }}
-              onApplyAndBind={applyBound}
+              onNewTeam={() =>
+                playbooks.startNewProjectTeam(project.id, linkage.dismissBootstrapBar)
+              }
+              onApplyAndBind={playbooks.applyBound}
               onDismiss={linkage.dismissBootstrapBar}
             />
           ) : null}
@@ -343,26 +129,185 @@ export default function TriadStudioShell(): React.JSX.Element {
             key={workbenchEpoch}
             template={template}
             onChangeTemplate={setTemplate}
-            onSaveAsPlaybook={() => setDialog({ kind: 'saveAs', template })}
+            onSaveAsPlaybook={() => playbooks.setDialog({ kind: 'saveAs', template })}
             projectId={project?.id}
             project={project}
             onPromoteToDiscuss={openDiscuss}
-            onContinuationStarted={closeTriad}
+            onContinuationStarted={() => useTriadStudioStore.getState().setTriadModeOpen(false)}
             onActiveNodeChange={setActiveNodeId}
             onOpenCompanion={selectCompanion}
           />
         </TabsContent>
         <TabsContent value="discuss" className="flex min-h-0 flex-col">
-          <ScrollArea className="min-h-0 flex-1">{discussView}</ScrollArea>
+          <ScrollArea className="min-h-0 flex-1">
+            <TriadDiscussView
+              selectedProject={project}
+              detectedAgents={agents}
+              focusTitleSignal={focusTitleSignal}
+              onPromoteToFlow={(goal) => {
+                useTriadDagRunStore.getState().setPendingFlowGoal(goal)
+                setView('flow')
+              }}
+            />
+          </ScrollArea>
         </TabsContent>
         <TabsContent value="runs" className="flex min-h-0 flex-col">
-          <ScrollArea className="min-h-0 flex-1">{runStage}</ScrollArea>
+          <ScrollArea className="min-h-0 flex-1">
+            {selectedRun?.mode === 'arena' ? (
+              <TriadArenaStage run={selectedRun} />
+            ) : (
+              <TriadPipelineStage
+                run={selectedRun}
+                roles={roles}
+                onSwitchView={(next) => setView(next === 'dag' ? 'flow' : next)}
+              />
+            )}
+          </ScrollArea>
         </TabsContent>
       </Tabs>
     </main>
   )
+}
 
-  const rightRail = companionPanel ?? (configOpen ? configPane : null)
+type NarrowSheetProps = {
+  sheet: 'runs' | 'config' | 'companion' | null
+  title: string
+  description: string
+  onClose: () => void
+  content: React.ReactNode
+}
+
+function TriadShellNarrowSheet({
+  sheet,
+  title,
+  description,
+  onClose,
+  content
+}: NarrowSheetProps): React.JSX.Element {
+  const side = sheet === 'config' || sheet === 'companion' ? 'right' : 'left'
+  return (
+    <SheetUI.Sheet open={sheet !== null} onOpenChange={(open) => !open && onClose()}>
+      <SheetUI.SheetContent side={side} className={SHEET_CLS}>
+        <SheetUI.SheetHeader className="sr-only">
+          <SheetUI.SheetTitle>{title}</SheetUI.SheetTitle>
+          <SheetUI.SheetDescription>{description}</SheetUI.SheetDescription>
+        </SheetUI.SheetHeader>
+        {content}
+      </SheetUI.SheetContent>
+    </SheetUI.Sheet>
+  )
+}
+
+export default function TriadStudioShell(): React.JSX.Element {
+  const t = useTranslate()
+  const detectedAgentIds = useAppStoreKey('detectedAgentIds')
+  const snapshot = useTriadStudioStore((s) => s.snapshot)
+  const unsupported = useTriadStudioStore((s) => s.capabilities?.supported === false)
+  const loading = useTriadStudioStore((s) => s.loading)
+  const error = useTriadStudioStore((s) => s.error)
+  const isWide = useMediaQuery('(min-width: 80rem)')
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
+  const [configOpen, setConfigOpen] = useState(false)
+  const [companionTab, setCompanionTab] = useState<TriadCompanionTab | null>(null)
+  const [activeNodeId, setActiveNodeId] = useState<string | null>(null)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [sheet, setSheet] = useState<'runs' | 'config' | 'companion' | null>(null)
+  const [view, setView] = useState('flow')
+  const [workbenchEpoch, setWorkbenchEpoch] = useState(0)
+  const [focusTitleSignal, setFocusTitleSignal] = useState(0)
+  const [template, setTemplate] = useState<TriadDagTemplate>(createInitialTriadTemplate)
+
+  useEffect(() => {
+    const unsubscribe = useTriadStudioStore.getState().ensureSubscribed()
+    void useTriadStudioStore.getState().refreshSnapshot()
+    void useTriadPhase2Store.getState().loadTemplates()
+    void useTriadPlaybookMetaStore.getState().loadPlaybookMeta()
+    return unsubscribe
+  }, [])
+  useEffect(() => useTriadPhase2Store.getState().subscribeLiveEvents(), [])
+
+  const handleSelectTemplate = (next: TriadDagTemplate): void => {
+    setTemplate(next)
+    setWorkbenchEpoch((epoch) => epoch + 1)
+    setView('flow')
+    setSheet(null)
+    useTriadPhase2Store.getState().resetDagStates()
+  }
+  const linkage = useTriadProjectLinkage({ onApplyTemplate: handleSelectTemplate })
+  const project = linkage.selectedProject
+  const playbooks = useTriadShellPlaybooks({
+    template,
+    projectId: project?.id,
+    playbookPool: linkage.playbookPool,
+    bindPlaybookToProject: linkage.bindPlaybookToProject,
+    onSelectTemplate: handleSelectTemplate,
+    onUpdateTemplate: setTemplate
+  })
+  const agents = mergeTriadDetectedAgents(detectedAgentIds, snapshot?.detectedAgents)
+  const roles = snapshot?.config.roles ?? null
+  const selectedRun = selectActiveRun(snapshot?.runs ?? [], selectedRunId, snapshot?.activeRunId)
+  const ready = !loading && !unsupported && (snapshot !== null || error === null)
+  const diag = snapshot?.configDiagnostics
+  const [sheetTitle, sheetDescription] = resolveTriadSheetMeta(t, sheet, view)
+  const openDiscuss = () => {
+    setView('discuss')
+    setFocusTitleSignal((v) => v + 1)
+  }
+  const onSelectGroupRecord = (group: TriadGroupRecord) => {
+    const custom = linkage.playbookPool.find((item) => item.id === group.templateId)
+    setTemplate(custom ?? createTriadTierWorkflowTemplate(group.tier))
+    setWorkbenchEpoch((e) => e + 1)
+    setView('flow')
+    setSheet(null)
+  }
+  const selectCompanion = (tab: TriadCompanionTab | null) => {
+    setCompanionTab(tab)
+    setConfigOpen(false)
+    setSheet(tab === null || isWide ? null : 'companion')
+  }
+  const toggleConfig = () => {
+    setCompanionTab(null)
+    if (isWide) {
+      setConfigOpen((open) => !open)
+    } else {
+      setSheet('config')
+    }
+  }
+  const leftSidebar = (
+    <TriadLeftSidebarPane
+      view={view}
+      project={project}
+      selectedRunId={selectedRun?.id ?? null}
+      onSelectRun={(runId) => {
+        setSelectedRunId(runId)
+        setSheet(null)
+      }}
+      onSelectGroupRecord={onSelectGroupRecord}
+      template={template}
+      detectedAgents={agents}
+      roles={roles ?? undefined}
+      onSelectTemplate={handleSelectTemplate}
+      {...playbooks.sidebarHandlers}
+      currentProjectId={project?.id}
+      boundProjectId={linkage.boundPlaybookId}
+      onBindToProject={linkage.bindPlaybookToProject}
+      onUnbindFromProject={linkage.unbindPlaybookFromProject}
+    />
+  )
+  const configDrawer = <TriadConfigDrawer detectedAgents={agents} />
+  const companionPanel = companionTab ? (
+    <TriadCompanionPanel
+      tab={companionTab}
+      project={project}
+      activeNodeId={activeNodeId}
+      template={template}
+      onClose={() => selectCompanion(null)}
+      className={isWide ? undefined : 'w-full max-w-none border-l-0'}
+    />
+  ) : null
+  const rightRail =
+    companionPanel ??
+    (configOpen ? <div className="flex w-[320px] shrink-0 flex-col">{configDrawer}</div> : null)
   return (
     <div data-triad-studio-shell="" className={ROOT}>
       {snapshot?.config.dotWaveEnabled !== false ? <TriadDotWave /> : null}
@@ -381,24 +326,64 @@ export default function TriadStudioShell(): React.JSX.Element {
         onNewOrcaChat={linkage.openNewOrcaChat}
       />
       <div className="relative z-10 flex min-h-0 flex-1">
-        {ready && isWide && sidebarOpen ? sidebarPane : null}
+        {ready && isWide && sidebarOpen ? (
+          <div className="flex w-[280px] shrink-0 flex-col">{leftSidebar}</div>
+        ) : null}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          {ready ? mainContent : statusNode}
+          {ready ? (
+            <TriadShellMainTabs
+              view={view}
+              setView={setView}
+              diagnostics={
+                <TriadShellDiagnosticsBanner
+                  shellError={playbooks.shellError}
+                  snapshotError={snapshot ? error : null}
+                  loadFailed={Boolean(diag?.loadFailed)}
+                  warnings={diag?.warnings ?? []}
+                />
+              }
+              project={project}
+              linkage={linkage}
+              playbooks={playbooks}
+              workbenchEpoch={workbenchEpoch}
+              template={template}
+              setTemplate={setTemplate}
+              agents={agents}
+              focusTitleSignal={focusTitleSignal}
+              selectedRun={selectedRun}
+              roles={roles}
+              openDiscuss={openDiscuss}
+              setActiveNodeId={setActiveNodeId}
+              selectCompanion={selectCompanion}
+            />
+          ) : (
+            <TriadShellStatusCard
+              loading={loading}
+              unsupported={unsupported}
+              error={error}
+              onRetry={() => void useTriadStudioStore.getState().refreshSnapshot()}
+            />
+          )}
         </div>
         {ready && isWide ? rightRail : null}
       </div>
-      {isWide ? null : narrowSheet}
-      <TriadPlaybookDialog
-        open={dialog !== null}
-        mode={dialog?.kind === 'edit' || dialog?.kind === 'saveAs' ? 'edit-meta' : 'import-export'}
-        template={dialog?.template}
-        meta={dialog?.template === undefined ? undefined : metaMap[dialog.template.id]}
-        initialPage={dialog?.kind === 'import' ? 'import' : 'export'}
-        onOpenChange={(open) => setDialog((current) => (open ? current : null))}
-        onSave={savePlaybook}
-        onImport={handlePlaybookImport}
-      />
-      {linkage.addProjectMounted ? hostedAdd : null}
+      {isWide ? null : (
+        <TriadShellNarrowSheet
+          sheet={sheet}
+          title={sheetTitle}
+          description={sheetDescription}
+          onClose={() => (sheet === 'companion' ? selectCompanion(null) : setSheet(null))}
+          content={
+            sheet === 'companion' ? companionPanel : sheet === 'config' ? configDrawer : leftSidebar
+          }
+        />
+      )}
+      <TriadPlaybookDialog {...playbooks.dialogProps} />
+      {linkage.addProjectMounted ? (
+        <Suspense fallback={null}>
+          <AddRepoDlg hosted={linkage.addProjectController} />
+        </Suspense>
+      ) : null}
     </div>
   )
 }

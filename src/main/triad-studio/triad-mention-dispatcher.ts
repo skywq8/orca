@@ -6,6 +6,7 @@ import {
   type TriadThreadMessageRole,
   type TriadThreadTargetDispatch
 } from '../../shared/triad-studio/triad-mention-contract'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { TriadDeliveryResolution } from '../../shared/triad-studio/triad-delivery-outcome'
 import type { TriadGuardResult } from '../../shared/triad-studio/triad-types'
 import type { TriadThreadStore } from './triad-thread-store'
@@ -42,13 +43,14 @@ export type TriadMentionDispatchOutcome = {
   persistenceError?: string
 }
 
-function unconfirmedResolution(): TriadDeliveryResolution {
+function unconfirmedResolution(reason?: string): TriadDeliveryResolution {
   return {
     status: 'unconfirmed',
     source: 'structured-turn',
     retryable: false,
     neverResend: true,
-    requiresManualAction: true
+    requiresManualAction: true,
+    ...(reason ? { reason } : {})
   }
 }
 
@@ -114,7 +116,11 @@ export async function dispatchTriadMentions(
       finalDispatches.push({ ...dispatch, status: outcome.value.status })
       continue
     }
-    resolutions.push(unconfirmedResolution())
+    const reason =
+      outcome !== undefined && outcome.status === 'rejected'
+        ? errorMessage(outcome.reason)
+        : undefined
+    resolutions.push(unconfirmedResolution(reason))
     finalDispatches.push({ ...dispatch, status: 'unconfirmed' })
   }
   let message: TriadThreadMessage | null = null

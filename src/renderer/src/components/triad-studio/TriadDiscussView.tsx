@@ -137,10 +137,12 @@ export function TriadDiscussView(props: Props): React.JSX.Element {
     if (projectId !== null) {
       void loadThreads(projectId)
     }
+  }, [projectId, loadThreads])
+  useEffect(() => {
     if (threadId !== null) {
       void readMessages(threadId)
     }
-  }, [projectId, loadThreads, threadId, readMessages])
+  }, [threadId, readMessages])
 
   const selectThread = (id: string): void => {
     setSelectedThreadId(id)
@@ -303,7 +305,17 @@ export function TriadDiscussView(props: Props): React.JSX.Element {
               )}
             </div>
           </div>
-          {thread === null ? null : (
+          {thread === null ? (
+            <div
+              className={cn(
+                CARD,
+                'flex flex-col items-center justify-center gap-2 border-dashed px-6 py-12 text-center'
+              )}
+            >
+              <p className="text-xs font-medium text-triad-text-1">{noThreadsLabel}</p>
+              <p className={MUTED}>{messageLabel}</p>
+            </div>
+          ) : (
             <div className={cn(CARD, 'space-y-3 p-3')}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">

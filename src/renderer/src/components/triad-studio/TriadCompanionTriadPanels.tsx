@@ -4,17 +4,17 @@ import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { useTriadDagRunStore } from '@/store/triad-studio/triad-dag-run-store'
 import { useTriadPhase2Store } from '@/store/triad-studio/triad-phase2-store'
 import type { TriadDagTemplate } from '../../../../shared/triad-studio/triad-dag-contract'
-import type { TriadStageStatus } from '../../../../shared/triad-studio/triad-types'
 import {
   buildTriadArtifactEntries,
   buildTriadTaskEntries,
   type TriadArtifactEntry,
   type TriadTaskEntry
 } from './triad-companion-model'
+import { triadStatusLabel as statusLabel } from './triad-display-labels'
 import { buildTriadRunClosureSummary } from './triad-run-closure'
 
 export type TriadCompanionTriadTab = 'sub-agents' | 'artifacts' | 'tasks'
@@ -29,23 +29,6 @@ const CARD_CLASS = 'rounded-md border border-triad-border bg-triad-raised p-2.5'
 const PREVIEW_CLASS =
   'mt-1.5 max-h-40 overflow-auto rounded-md border border-triad-border bg-triad-panel-field p-2 font-mono text-2xs break-words whitespace-pre-wrap text-triad-text-2'
 const EMPTY_CLASS = 'p-4 text-center text-xs text-triad-text-3'
-
-function statusLabel(t: Translate, status: TriadStageStatus): string {
-  switch (status) {
-    case 'pending':
-      return t('triad.status.pending', 'Pending')
-    case 'running':
-      return t('triad.status.running', 'Running')
-    case 'awaiting_gate':
-      return t('triad.status.awaitingGate', 'Awaiting approval')
-    case 'completed':
-      return t('triad.status.completed', 'Completed')
-    case 'failed':
-      return t('triad.status.failed', 'Failed')
-    case 'cancelled':
-      return t('triad.status.cancelled', 'Cancelled')
-  }
-}
 
 function TaskList({
   entries,
@@ -75,9 +58,13 @@ function TaskList({
             </Badge>
           </div>
           {entry.summary.length > 0 ? (
-            <p className="mt-1.5 text-xs break-words whitespace-pre-wrap text-triad-text-2">
-              {entry.summary}
-            </p>
+            <div className="mt-1.5">
+              <CommentMarkdown
+                content={entry.summary}
+                variant="document"
+                className="text-xs text-triad-text-2"
+              />
+            </div>
           ) : null}
           {entry.liveOutput.length > 0 ? (
             <pre className={PREVIEW_CLASS}>{entry.liveOutput}</pre>

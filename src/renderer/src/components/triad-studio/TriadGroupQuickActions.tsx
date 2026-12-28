@@ -1,10 +1,11 @@
 import { ArrowRightLeft, MessageSquareText, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { Suspense, useState } from 'react'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useShallow } from '@/store/shallow'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTriadGroupStore } from '@/store/triad-studio/triad-group-store'
+import { useTriadStudioStore } from '@/store/triad-studio/triad-studio-store'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentSessionContinuationRequest } from '../../../../shared/agent-session/conversation-context/agent-session-continuation'
 import type {
@@ -12,6 +13,8 @@ import type {
   TriadGroupStatus,
   TriadScopeAuditResult
 } from '../../../../shared/triad-studio/triad-group-contract'
+import { LazyContinuationDialog } from './triad-display-labels'
+import { resolveTriadNodeAgentLabel } from './triad-flow-mapper'
 import type { TriadProjectOption } from './triad-studio-selectors'
 
 export const TRIAD_GROUP_STATUS_DOT: Record<TriadGroupStatus, string> = {
@@ -55,14 +58,6 @@ export function formatTriadGroupAudit(t: Translate, audit: TriadScopeAuditResult
   return t('triad.groups.scopeClean', 'Scope clean ({{count}})', { count: audit.inScope.length })
 }
 
-const AgentSessionContinuationDialog = lazyWithRetry(
-  () =>
-    import('@/components/agent-session-continuation/AgentSessionContinuationDialog').then((m) => ({
-      default: m.AgentSessionContinuationDialog
-    })),
-  { reloadKey: 'triad-group-continuation-dialog' }
-)
-
 export type TriadGroupQuickActionsProps = {
   project: TriadProjectOption | null
   activeWorktreeId: string | null
@@ -99,6 +94,8 @@ export function TriadGroupQuickActions(props: TriadGroupQuickActionsProps): Reac
   const t = useTranslate()
   const [dialogRequest, setDialogRequest] = useState<AgentSessionContinuationRequest | null>(null)
   const [hint, setHint] = useState<string | null>(null)
+  const roles = useTriadStudioStore((s) => s.snapshot?.config.roles)
+  const worktreesByRepo = useAppStoreKey('worktreesByRepo')
   const groups = useTriadGroupStore((s) => s.groups)
   const selectedGroupId = useTriadGroupStore((s) => s.selectedGroupId)
   const auditScope = useTriadGroupStore((s) => s.auditGroupScope)
@@ -107,6 +104,10 @@ export function TriadGroupQuickActions(props: TriadGroupQuickActionsProps): Reac
   const audit = activeGroup ? audits[activeGroup.id] : undefined
   const worktreeId = activeGroup?.pinnedWorktreeId ?? activeWorktreeId
   const effectiveGoal = activeGoal.trim() || activeGroup?.goal || ''
+  const resolvedWtPath =
+    worktreeId && project
+      ? (worktreesByRepo[project.id]?.find((w) => w.id === worktreeId)?.path ?? project.path)
+      : (project?.path ?? '')
 
   const openContinuation = (avoidSourceAgent: boolean): void => {
     if (!worktreeId || !project) {
@@ -116,10 +117,11 @@ export function TriadGroupQuickActions(props: TriadGroupQuickActionsProps): Reac
       return
     }
     setHint(null)
-    const sourceAgent = activeAgent && isTuiAgent(activeAgent) ? activeAgent : null
+    const resolved = resolveTriadNodeAgentLabel(activeAgent ?? undefined, roles)
+    const sourceAgent = resolved && isTuiAgent(resolved) ? resolved : null
     setDialogRequest({
       worktreeId,
-      workspacePath: project.path,
+      workspacePath: resolvedWtPath,
       launchSource: 'orchestration',
       avoidSourceAgent,
       source: {
@@ -178,7 +180,7 @@ export function TriadGroupQuickActions(props: TriadGroupQuickActionsProps): Reac
       ) : null}
       {dialogRequest ? (
         <Suspense fallback={null}>
-          <AgentSessionContinuationDialog
+          <LazyContinuationDialog
             open
             request={dialogRequest}
             onOpenChange={(open) => {

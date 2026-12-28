@@ -132,6 +132,11 @@ export function TriadGroupsSidebar(props: TriadGroupsSidebarProps): React.JSX.El
             {qa.formatTriadGroupAudit(t, audit)}
           </p>
         )}
+        {group.error && (
+          <p role="alert" className="break-words text-triad-danger">
+            {group.error}
+          </p>
+        )}
         <div className="flex items-center gap-1">
           <Button
             type="button"

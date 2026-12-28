@@ -4,10 +4,12 @@ import {
   TRIAD_GROUP_IPC_CHANNELS,
   type TriadGroupIpcHandleChannel
 } from '../../shared/triad-studio/triad-group-contract'
+import { isRecord, triadFail } from '../../shared/triad-studio/triad-guards'
 import {
   assertTriadTrustedSender,
   TriadUnauthorizedSenderError
 } from '../../shared/triad-studio/triad-ipc-guard'
+import type { TriadGuardResult } from '../../shared/triad-studio/triad-types'
 import type { TriadGroupOrchestrator } from './triad-group-orchestrator'
 import type { TriadGroupStore } from './triad-group-store'
 import { resolveTriadFolderWorkspacePath } from './triad-project-worktree-target'
@@ -20,8 +22,26 @@ export type TriadGroupIpcOptions = {
   isTrustedSender: (sender: TriadGroupIpcEvent['sender']) => boolean
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  v !== null && typeof v === 'object' && !Array.isArray(v)
+export async function abortTriadRunSessions(
+  runId: string,
+  liveBus: {
+    getBoundSessionIdsForRun: (runId: string) => string[]
+    unbindSession: (sessionId: string) => void
+  },
+  adapter: { stopSession: (sessionId: string) => Promise<TriadGuardResult> }
+): Promise<TriadGuardResult> {
+  const sessionIds = liveBus.getBoundSessionIdsForRun(runId)
+  const errors: string[] = []
+  for (const sid of sessionIds) {
+    const stopped = await adapter.stopSession(sid)
+    if (stopped.ok) {
+      liveBus.unbindSession(sid)
+    } else {
+      errors.push(`${sid}: ${stopped.message}`)
+    }
+  }
+  return errors.length > 0 ? triadFail('group_cancel_stop_failed', errors.join('; ')) : { ok: true }
+}
 
 const badPayload = (message: string) => ({ ok: false as const, code: 'invalid_payload', message })
 
@@ -213,10 +233,36 @@ export async function registerDefaultTriadGroupIpcHandlers(ipc: IpcHandleRegistr
         ? hit.path
         : resolveTriadFolderWorkspacePath(worktreeId, runtime.listFolderWorkspaces())
     },
+    listWorktreePaths: async () => {
+      const runtime = mainProcessState.core.runtime
+      const map = new Map<string, string>()
+      if (!runtime) {
+        return map
+      }
+      const listed = await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER)
+      for (const wt of listed.worktrees) {
+        map.set(wt.id, wt.path)
+      }
+      const folders = runtime.listFolderWorkspaces()
+      for (const folder of folders) {
+        const key = `folder:${folder.id}`
+        const folderPath = resolveTriadFolderWorkspacePath(key, folders)
+        if (folderPath) {
+          map.set(key, folderPath)
+        }
+      }
+      return map
+    },
     readGitStatus: (wtPath) => getStatus(wtPath, { includeLineStats: true }),
     getRoles,
     runDagNode: phase2Runtime.runDagNode,
+    abortRunSessions: (runId) => abortTriadRunSessions(runId, phase2Runtime.liveBus, adapter),
     registerRunTemplate: phase2Runtime.liveBus.registerRunTemplate
+  })
+  phase2Runtime.liveBus.subscribeDagNodeUpdates((frame) => {
+    void orchestrator.syncGroupFromNodeEvent(frame).catch((caught) => {
+      console.warn('[triad-groups] node event sync failed:', errorMessage(caught))
+    })
   })
   registerTriadGroupIpcHandlers(ipc, {
     store: sharedStore,
