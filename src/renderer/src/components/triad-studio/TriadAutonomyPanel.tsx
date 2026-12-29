@@ -12,6 +12,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { useTranslate } from '@/i18n/use-translate'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import {
   deriveTriadAutonomyControlState,
   type TriadAutonomyControlState,
@@ -158,8 +159,7 @@ export function TriadAutonomyPanel(props: TriadAutonomyPanelProps): React.JSX.El
     }
     const poll = () => void refreshStatus(sid, { preserveError: true, skipIfBusy: true })
     poll()
-    const timer = window.setInterval(poll, POLL_MS)
-    return () => window.clearInterval(timer)
+    return installWindowVisibilityInterval({ run: poll, intervalMs: POLL_MS })
   }, [sid, controls.isActive, refreshStatus])
 
   if (!project) {
