@@ -179,12 +179,11 @@ export function registerTriadMergeIpcHandlers(
   })
 }
 
-export async function registerDefaultTriadMergeIpcHandlers(ipc: IpcHandleRegistrar): Promise<void> {
+export async function createDefaultTriadMergeOrchestrator(): Promise<TriadGroupMergeOrchestrator> {
   const [
     { app },
     path,
     { mainProcessState },
-    { isFullTrustRendererSender },
     { getSharedTriadGroupStore },
     { createTriadMergeGitOps },
     { createTriadGroupMergeOrchestrator }
@@ -192,7 +191,6 @@ export async function registerDefaultTriadMergeIpcHandlers(ipc: IpcHandleRegistr
     import('electron'),
     import('node:path'),
     import('../startup/main-process-state'),
-    import('../ipc/renderer-requests/main-renderer-sender-trust'),
     import('./triad-group-store'),
     import('./triad-merge-git-ops'),
     import('./triad-group-merge-orchestrator')
@@ -200,7 +198,7 @@ export async function registerDefaultTriadMergeIpcHandlers(ipc: IpcHandleRegistr
   const store = getSharedTriadGroupStore(path.join(app.getPath('userData'), 'triad-groups.json'))
   const findRepoPath = (projectId: string): string | null =>
     mainProcessState.core.runtime?.listRepos().find((repo) => repo.id === projectId)?.path ?? null
-  const orchestrator = createTriadGroupMergeOrchestrator({
+  return createTriadGroupMergeOrchestrator({
     store,
     git: createTriadMergeGitOps(),
     isFolderProject: async (projectId) =>
@@ -266,5 +264,12 @@ export async function registerDefaultTriadMergeIpcHandlers(ipc: IpcHandleRegistr
       }
     }
   })
+}
+
+export async function registerDefaultTriadMergeIpcHandlers(ipc: IpcHandleRegistrar): Promise<void> {
+  const [{ isFullTrustRendererSender }, orchestrator] = await Promise.all([
+    import('../ipc/renderer-requests/main-renderer-sender-trust'),
+    createDefaultTriadMergeOrchestrator()
+  ])
   registerTriadMergeIpcHandlers(ipc, { orchestrator, isTrustedSender: isFullTrustRendererSender })
 }

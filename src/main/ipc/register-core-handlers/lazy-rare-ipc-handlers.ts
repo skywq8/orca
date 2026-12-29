@@ -1,4 +1,6 @@
 import type { Store } from '../../persistence/loading-store/store'
+import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import { TRIAD_AUTONOMY_IPC_HANDLE_CHANNELS } from '../../../shared/triad-studio/triad-autonomy-channels'
 import { TRIAD_IPC_HANDLE_CHANNELS } from '../../../shared/triad-studio/triad-channels'
 import { TRIAD_DAG_RUN_IPC_HANDLE_CHANNELS } from '../../../shared/triad-studio/triad-dag-run-channels'
 import { TRIAD_GROUP_IPC_HANDLE_CHANNELS } from '../../../shared/triad-studio/triad-group-contract'
@@ -43,7 +45,10 @@ export const EXPORT_IPC_CHANNELS = ['export:html-to-pdf'] as const
 export const FEEDBACK_IPC_CHANNELS = ['feedback:submit'] as const
 export const LINK_PREVIEW_IPC_CHANNELS = ['linkPreview:get'] as const
 
-export function registerLazyRareIpcHandlers(store: Store): void {
+export function registerLazyRareIpcHandlers(
+  store: Store,
+  rateLimits?: RateLimitService | null
+): void {
   registerLazyIpcHandleGroup(ORCA_UNINSTALL_IPC_CHANNELS, async (ipc) => {
     const { registerOrcaUninstallHandlers } = await import('../orca-uninstall')
     registerOrcaUninstallHandlers(store, ipc)
@@ -106,5 +111,10 @@ export function registerLazyRareIpcHandlers(store: Store): void {
     const { registerDefaultTriadMergeIpcHandlers } =
       await import('../../triad-studio/triad-group-merge-ipc')
     await registerDefaultTriadMergeIpcHandlers(ipc)
+  })
+  registerLazyIpcHandleGroup(TRIAD_AUTONOMY_IPC_HANDLE_CHANNELS, async (ipc) => {
+    const { registerDefaultTriadAutonomyIpcHandlers } =
+      await import('../../triad-studio/triad-autonomy-ipc')
+    await registerDefaultTriadAutonomyIpcHandlers(ipc, rateLimits)
   })
 }

@@ -106,6 +106,7 @@ import { triadPlaybookMetaApi } from './api/triad/triad-playbook-meta-bridge'
 import { triadDagRunApi } from './api/triad/triad-dag-run-bridge'
 import { triadGroupsApi } from './api/triad/triad-groups-bridge'
 import { triadMergeBridge } from './api/triad/triad-merge-bridge'
+import { triadAutonomyBridge } from './api/triad/triad-autonomy-bridge'
 import { plainSshTerminalApi } from './api/terminal/plain-ssh-terminal-bridge'
 import { legacyRelayBridgeApi } from './api/mobile/legacy-relay-bridge-api'
 import { automationsApi } from './api/automations/automations-bridge'
@@ -247,7 +248,8 @@ const api = {
   triadPlaybookMeta: triadPlaybookMetaApi,
   triadDagRuns: triadDagRunApi,
   triadGroups: triadGroupsApi,
-  triadMerge: triadMergeBridge
+  triadMerge: triadMergeBridge,
+  triadAutonomy: triadAutonomyBridge
 } satisfies PreloadApi
 
 if (process.contextIsolated) {
