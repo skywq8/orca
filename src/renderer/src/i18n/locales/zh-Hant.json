@@ -36661,7 +36661,8 @@
       "remove": "刪除",
       "scopeClean": "範圍乾淨 ({{count}})",
       "scopeBlocked": "攔截敏感檔案: {{count}}",
-      "scopeOutOfScope": "越界檔案: {{count}}"
+      "scopeOutOfScope": "越界檔案: {{count}}",
+      "tabAutonomy": "自治巡航"
     },
     "quickActions": {
       "label": "高頻動作",
@@ -37028,6 +37029,41 @@
       "openIntegration": "在 Orca 中開啟集成分支",
       "finalAudit": "召喚異源最終審計",
       "copyFailed": "複製交接摘要失敗，請手動選取複製。"
+    },
+    "autonomy": {
+      "title": "自治巡航",
+      "goalPlaceholder": "描述本輪自治目標...",
+      "modeEvidence": "證據",
+      "modeBrainstorm": "腦暴",
+      "continuous": "連續自驅",
+      "continuousHint": "無 5 輪上限；暫停與安全門檻仍會中止。",
+      "parallelLabel": "最大並行組數",
+      "start": "啟動自治",
+      "pause": "暫停自治",
+      "noProject": "請先在頂部選擇一個專案。",
+      "snapshot": "目前執行",
+      "tier": "等級",
+      "stopReason": "停止原因",
+      "rounds": "輪次",
+      "agentCalls": "代理程式呼叫",
+      "integrationBranch": "整合分支",
+      "refinery": "精煉通過",
+      "yes": "是",
+      "no": "否",
+      "liveOutput": "即時輸出",
+      "noLiveOutput": "尚無即時輸出。",
+      "pitfalls": "坑點候選",
+      "copyPitfalls": "複製 Markdown",
+      "copied": "已複製",
+      "pitfallsEmpty": "尚無坑點候選。",
+      "empty": "尚無自治執行，在上方設定目標即可開始。",
+      "statusIdle": "閒置",
+      "statusRunning": "執行中",
+      "statusCompleted": "已完成",
+      "statusStopped": "已停止",
+      "statusFailed": "失敗",
+      "pausePending": "已請求暫停",
+      "pitfallsManualHint": "唯讀卡片：複製 Markdown 供人工審閱，絕不自動改寫 AGENTS.md。"
     }
   },
   "agentHooks": {

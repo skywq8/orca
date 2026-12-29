@@ -39,7 +39,7 @@ function loopEdgePath(
   laneIndex: number
 ): { path: string; labelX: number; labelY: number } {
   const goTop = sourceY < targetY
-  const offset = 40 + Math.floor(laneIndex / 2) * 24
+  const offset = 112 + Math.floor(laneIndex / 2) * 28
   const side = 18
   const radius = 12
   const entryX = sourceX + side
@@ -91,7 +91,7 @@ export function TriadFlowLoopEdge({
         <button
           type="button"
           className={cn(
-            'pointer-events-auto orca-triad-flow-nodrag orca-triad-flow-nopan absolute inline-flex items-center gap-1 rounded-full border bg-triad-surface px-2 py-0.5 text-2xs text-triad-text-2 shadow-floating',
+            'pointer-events-auto orca-triad-flow-nodrag orca-triad-flow-nopan absolute inline-flex items-center gap-1 whitespace-nowrap rounded-full border bg-triad-surface px-2 py-0.5 text-2xs text-triad-text-2 shadow-floating',
             loop.active ? 'triad-edge-loop-active border-triad-ember' : 'border-triad-border',
             selected && 'ring-2 ring-triad-focus'
           )}

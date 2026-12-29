@@ -45,7 +45,7 @@ const BEAM_COLOR = 'var(--triad-beam)'
 const PANEL_COLOR = 'var(--triad-panel)'
 const DOTS = BackgroundVariant.Dots
 const SNAP_GRID: [number, number] = [16, 16]
-const FIT_PADDING = 0.44
+const FIT_PADDING = 0.5
 const VIEW_FIT = { fitView: true, snapToGrid: true, snapGrid: SNAP_GRID }
 const VIEW_ZOOM = { fitViewOptions: { padding: FIT_PADDING }, minZoom: 0.35, maxZoom: 1.75 }
 type LoopPatch = { condition?: TriadLoopEdgeCondition; maxIterations?: number }
@@ -326,7 +326,7 @@ function TriadFlowCanvasInner(props: TriadFlowCanvasProps): React.JSX.Element {
               {nodes.length >= 6 ? (
                 <MiniMap pannable zoomable nodeColor={BEAM_COLOR} maskColor={PANEL_COLOR} />
               ) : null}
-              <Controls showInteractive={false} position="bottom-left" />
+              <Controls showInteractive={false} position="top-right" />
             </ReactFlow>
           </TriadFlowNodeActionsContext>
         </TriadLoopEdgeSelectContext>

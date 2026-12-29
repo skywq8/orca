@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { TriadGroupRecord } from '../../../../shared/triad-studio/triad-group-contract'
 import type { TriadWorkflowSidebarProps } from './TriadWorkflowSidebar'
+import { TriadAutonomyPanel } from './TriadAutonomyPanel'
 import { TriadGroupsSidebar } from './TriadGroupsSidebar'
 import { TriadRunSidebar } from './TriadRunSidebar'
 import { TriadWorkflowSidebar } from './TriadWorkflowSidebar'
@@ -44,7 +45,7 @@ export type TriadLeftSidebarPaneProps = TriadWorkflowSidebarProps & {
 export function TriadLeftSidebarPane(props: TriadLeftSidebarPaneProps): React.JSX.Element {
   const { view, project, selectedRunId, onSelectRun, onSelectGroupRecord, ...wf } = props
   const t = useTranslate()
-  const [pane, setPane] = useState<'groups' | 'playbooks'>('groups')
+  const [pane, setPane] = useState<'groups' | 'playbooks' | 'autonomy'>('groups')
   if (view === 'runs') {
     return (
       <TriadRunSidebar
@@ -55,9 +56,10 @@ export function TriadLeftSidebarPane(props: TriadLeftSidebarPaneProps): React.JS
       />
     )
   }
-  const tabs: readonly { id: 'groups' | 'playbooks'; label: string }[] = [
+  const tabs: readonly { id: 'groups' | 'playbooks' | 'autonomy'; label: string }[] = [
     { id: 'groups', label: t('triad.groups.tabGroups', 'Demand groups') },
-    { id: 'playbooks', label: t('triad.groups.tabPlaybooks', 'Playbooks') }
+    { id: 'playbooks', label: t('triad.groups.tabPlaybooks', 'Playbooks') },
+    { id: 'autonomy', label: t('triad.groups.tabAutonomy', 'Autonomy') }
   ]
   return (
     <div className="triad-panel-frost flex h-full min-h-0 flex-col border-r border-triad-panel-edge bg-triad-panel">
@@ -82,10 +84,12 @@ export function TriadLeftSidebarPane(props: TriadLeftSidebarPaneProps): React.JS
       </div>
       {pane === 'groups' ? (
         <TriadGroupsSidebar project={project} onSelectGroupRecord={onSelectGroupRecord} />
-      ) : (
+      ) : pane === 'playbooks' ? (
         <div className="flex min-h-0 flex-1 flex-col">
           <TriadWorkflowSidebar {...wf} />
         </div>
+      ) : (
+        <TriadAutonomyPanel project={project} detectedAgents={wf.detectedAgents} />
       )}
     </div>
   )

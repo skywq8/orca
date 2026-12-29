@@ -170,6 +170,7 @@ export function TriadQuotaRibbon({ className }: { className?: string }): React.J
             size={activeItems.length === 0 ? 'xs' : 'icon-xs'}
             variant="ghost"
             aria-label={t('triad.quota.showAll', 'All provider quotas')}
+            data-triad-quota-expand=""
           >
             {activeItems.length === 0 ? t('triad.quota.shortLabel', 'Quotas') : null}
             <ChevronDown className="size-3" aria-hidden="true" />

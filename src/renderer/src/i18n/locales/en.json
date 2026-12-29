@@ -36709,7 +36709,8 @@
       "remove": "Delete",
       "scopeClean": "Scope clean ({{count}})",
       "scopeBlocked": "Blocked secrets: {{count}}",
-      "scopeOutOfScope": "Out of scope: {{count}}"
+      "scopeOutOfScope": "Out of scope: {{count}}",
+      "tabAutonomy": "Autonomy"
     },
     "quickActions": {
       "label": "Workflow actions",
@@ -37076,6 +37077,41 @@
       "openIntegration": "Open in Orca",
       "finalAudit": "Final /cross-review",
       "copyFailed": "Failed to copy handoff summary."
+    },
+    "autonomy": {
+      "title": "Autonomy cruise",
+      "goalPlaceholder": "Describe the autonomy goal...",
+      "modeEvidence": "Evidence",
+      "modeBrainstorm": "Brainstorm",
+      "continuous": "Continuous self-drive",
+      "continuousHint": "Runs without the 5-round cap; pause and safety gates still stop it.",
+      "parallelLabel": "Max parallel groups",
+      "start": "Start autonomy",
+      "pause": "Pause autonomy",
+      "noProject": "Select a project above first.",
+      "snapshot": "Current run",
+      "tier": "Tier",
+      "stopReason": "Stop reason",
+      "rounds": "Rounds",
+      "agentCalls": "Agent calls",
+      "integrationBranch": "Integration branch",
+      "refinery": "Refinery passed",
+      "yes": "Yes",
+      "no": "No",
+      "liveOutput": "Live output",
+      "noLiveOutput": "No live output yet.",
+      "pitfalls": "Pitfall candidates",
+      "copyPitfalls": "Copy Markdown",
+      "copied": "Copied",
+      "pitfallsEmpty": "No pitfall candidates yet.",
+      "empty": "No autonomy run yet. Set a goal above to start.",
+      "statusIdle": "Idle",
+      "statusRunning": "Running",
+      "statusCompleted": "Completed",
+      "statusStopped": "Stopped",
+      "statusFailed": "Failed",
+      "pausePending": "Pause requested",
+      "pitfallsManualHint": "Read-only cards. Copy Markdown for manual review; AGENTS.md is never edited automatically."
     }
   },
   "agentHooks": {
