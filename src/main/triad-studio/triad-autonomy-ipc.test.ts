@@ -404,12 +404,98 @@ describe('triad autonomy IPC handlers', () => {
     expect(recovered).toMatchObject({ ok: true, value: { status: 'completed' } })
     expect(engineCalls).toBe(1)
   })
+
+  it('preserves pauseRequested from preflightStart onto init snapshot and broadcasts onPauseRequested immediately', async () => {
+    const preflightGate = deferred<{ ok: true }>()
+    const engineGate = deferred<TriadAutonomyRunResult>()
+    let runningSnap: unknown = null
+    let immediateCalls = 0
+    const { invoke, deltas, defaultResult } = makeHarness({
+      preflightStart: () => preflightGate.promise,
+      runEngine: async (_input, hooks) => {
+        runningSnap = await invoke(TRIAD_AUTONOMY_IPC_CHANNELS.getAutonomyStatus, {
+          projectId: 'p-pre-pause'
+        })
+        hooks.onPauseRequested?.(() => (immediateCalls += 1))
+        return engineGate.promise
+      }
+    })
+    const runPromise = invoke(TRIAD_AUTONOMY_IPC_CHANNELS.startAutonomy, {
+      projectId: 'p-pre-pause',
+      goal: 'Pause during preflight'
+    })
+    expect(
+      await invoke(TRIAD_AUTONOMY_IPC_CHANNELS.pauseAutonomy, { projectId: 'p-pre-pause' })
+    ).toMatchObject({ ok: true, value: { status: 'idle', pauseRequested: false } })
+    expect(deltas).toEqual([])
+    preflightGate.resolve({ ok: true })
+    for (let i = 0; i < 4; i += 1) {
+      await Promise.resolve()
+    }
+    engineGate.resolve({
+      ...defaultResult,
+      ok: false,
+      status: 'stopped',
+      stopReason: 'user-paused'
+    })
+    const done = await runPromise
+    expect(runningSnap).toMatchObject({
+      ok: true,
+      value: { status: 'running', pauseRequested: true }
+    })
+    expect(immediateCalls).toBe(1)
+    expect(done).toMatchObject({
+      ok: true,
+      value: { status: 'stopped', stopReason: 'user-paused', pauseRequested: true }
+    })
+
+    const midGate = deferred<TriadAutonomyRunResult>()
+    let midCalls = 0
+    let unsubbed = 0
+    const mid = makeHarness({
+      runEngine: async (_input, hooks) => {
+        hooks.onPauseRequested?.(() => (midCalls += 1))
+        hooks.onPauseRequested?.(() => (unsubbed += 1))?.()
+        return midGate.promise
+      }
+    })
+    const midRun = mid.invoke(TRIAD_AUTONOMY_IPC_CHANNELS.startAutonomy, {
+      projectId: 'p-mid-pause',
+      goal: 'Mid-turn pause broadcast'
+    })
+    await mid.invoke(TRIAD_AUTONOMY_IPC_CHANNELS.pauseAutonomy, { projectId: 'p-mid-pause' })
+    expect(midCalls).toBe(1)
+    expect(unsubbed).toBe(0)
+    midGate.resolve({
+      ...mid.defaultResult,
+      ok: false,
+      status: 'stopped',
+      stopReason: 'user-paused'
+    })
+    await midRun
+
+    const failGate = deferred<{ ok: false; code: string; message: string }>()
+    const failPre = makeHarness({ preflightStart: () => failGate.promise })
+    const failedStart = failPre.invoke(TRIAD_AUTONOMY_IPC_CHANNELS.startAutonomy, {
+      projectId: 'p-pre-fail',
+      goal: 'Fail preflight after pause'
+    })
+    expect(
+      await failPre.invoke(TRIAD_AUTONOMY_IPC_CHANNELS.pauseAutonomy, { projectId: 'p-pre-fail' })
+    ).toMatchObject({ ok: true, value: { status: 'idle', pauseRequested: false } })
+    failGate.resolve({ ok: false, code: 'rate_limits_unavailable', message: 'no limits' })
+    expect(await failedStart).toMatchObject({ ok: false, code: 'rate_limits_unavailable' })
+    expect(failPre.deltas).toEqual([])
+    expect(
+      await failPre.invoke(TRIAD_AUTONOMY_IPC_CHANNELS.getAutonomyStatus, {
+        projectId: 'p-pre-fail'
+      })
+    ).toMatchObject({ ok: true, value: { status: 'idle', pauseRequested: false } })
+  })
 })
 
-function makeHostDeps(
-  overrides: Partial<TriadAutonomyHostRuntimeDeps> = {}
-): TriadAutonomyHostRuntimeDeps {
-  const mergedSession: TriadMergeSessionState = {
+function makeSession(overrides: Partial<TriadMergeSessionState> = {}): TriadMergeSessionState {
+  return {
     projectId: 'p1',
     baseRef: 'dev',
     integrationWorktreeId: 'wt-int',
@@ -418,16 +504,20 @@ function makeHostDeps(
     status: 'merged',
     mergedGroupIds: ['g1'],
     remainingGroupIds: [],
-    conflictedFiles: []
+    conflictedFiles: [],
+    ...overrides
   }
+}
+
+function makeHostDeps(
+  overrides: Partial<TriadAutonomyHostRuntimeDeps> = {}
+): TriadAutonomyHostRuntimeDeps {
   return {
     getRateLimits: null,
     readInstalledAgents: async () => ['claude', 'dsh'],
     provisionWorktree: async () => ({ ok: true, value: { worktreeId: 'wt-1' } }),
     teardownWorktree: async () => ({ ok: true }),
-    mergeOrchestrator: {
-      executeBigMerge: async () => ({ ok: true, value: mergedSession })
-    },
+    mergeOrchestrator: { executeBigMerge: async () => ({ ok: true, value: makeSession() }) },
     resolveTargetPath: async () => '/repo',
     git: {
       readStatus: async () => ({ entries: [] }),
@@ -458,17 +548,11 @@ describe('triad autonomy host runtime', () => {
             mergeInputs.push(input)
             return {
               ok: true,
-              value: {
+              value: makeSession({
                 projectId: input.projectId,
-                baseRef: 'dev',
-                integrationWorktreeId: 'wt-int',
                 integrationWorktreePath: '/wt/integration-1',
-                integrationBranch: 'triad-merge-20261229-130000',
-                status: 'merged',
-                mergedGroupIds: input.groupIds,
-                remainingGroupIds: [],
-                conflictedFiles: []
-              }
+                mergedGroupIds: input.groupIds
+              })
             }
           }
         }
@@ -487,18 +571,14 @@ describe('triad autonomy host runtime', () => {
         mergeOrchestrator: {
           executeBigMerge: async (input) => ({
             ok: true,
-            value: {
+            value: makeSession({
               projectId: input.projectId,
-              baseRef: 'dev',
-              integrationWorktreeId: 'wt-int',
-              integrationWorktreePath: '/wt/integration-1',
               integrationBranch: 'triad-merge-20261229-130001',
               status: 'conflicted',
               mergedGroupIds: [],
               remainingGroupIds: ['g2'],
-              conflictedGroupId: 'g1',
-              conflictedFiles: []
-            }
+              conflictedGroupId: 'g1'
+            })
           })
         }
       })
@@ -514,17 +594,13 @@ describe('triad autonomy host runtime', () => {
         mergeOrchestrator: {
           executeBigMerge: async (input) => ({
             ok: true,
-            value: {
+            value: makeSession({
               projectId: input.projectId,
-              baseRef: 'dev',
-              integrationWorktreeId: 'wt-int',
-              integrationWorktreePath: '/wt/integration-1',
               integrationBranch: 'triad-merge-20261229-130002',
               status: 'aborted',
               mergedGroupIds: [],
-              remainingGroupIds: ['g1'],
-              conflictedFiles: []
-            }
+              remainingGroupIds: ['g1']
+            })
           })
         }
       })
@@ -540,6 +616,7 @@ describe('triad autonomy host runtime', () => {
     const chosen: TriadAutonomyProposal[] = [
       { id: 'g1', goal: 'Fix', allowedPaths: ['src/main/a.ts'], estimatedFiles: 1, valueScore: 90 }
     ]
+    const gitBase = makeHostDeps().git
     const base = createTriadAutonomyHostRuntime(makeHostDeps())
     expect(await base.runRefineryGate('p1', 'main', chosen)).toEqual({
       ok: false,
@@ -552,12 +629,7 @@ describe('triad autonomy host runtime', () => {
 
     const activeMerge = createTriadAutonomyHostRuntime(
       makeHostDeps({
-        git: {
-          readStatus: async () => ({ entries: [] }),
-          detectConflictOperation: async () => 'merge',
-          listCommittedFiles: async () => [],
-          resolveDefaultBaseRef: async () => 'dev'
-        },
+        git: { ...gitBase, detectConflictOperation: async () => 'merge' },
         verifyPostMerge: () => ({ ok: true })
       })
     )
@@ -568,12 +640,7 @@ describe('triad autonomy host runtime', () => {
 
     const leaked = createTriadAutonomyHostRuntime(
       makeHostDeps({
-        git: {
-          readStatus: async () => ({ entries: [{ path: '.env.local' }] }),
-          detectConflictOperation: async () => 'unknown',
-          listCommittedFiles: async () => [],
-          resolveDefaultBaseRef: async () => 'dev'
-        },
+        git: { ...gitBase, readStatus: async () => ({ entries: [{ path: '.env.local' }] }) },
         verifyPostMerge: () => ({ ok: true })
       })
     )
@@ -584,12 +651,7 @@ describe('triad autonomy host runtime', () => {
 
     const outOfScope = createTriadAutonomyHostRuntime(
       makeHostDeps({
-        git: {
-          readStatus: async () => ({ entries: [{ path: 'src/other.ts' }] }),
-          detectConflictOperation: async () => 'unknown',
-          listCommittedFiles: async () => [],
-          resolveDefaultBaseRef: async () => 'dev'
-        },
+        git: { ...gitBase, readStatus: async () => ({ entries: [{ path: 'src/other.ts' }] }) },
         verifyPostMerge: () => ({ ok: true })
       })
     )

@@ -8,6 +8,10 @@ import type * as live from '../../shared/triad-studio/triad-live-events'
 import { isTriadIntegrationBranch } from '../../shared/triad-studio/triad-merge-contract'
 import type { TriadGuardResult } from '../../shared/triad-studio/triad-types'
 import { createTriadAutonomyEngine } from './triad-autonomy-engine'
+import type {
+  TriadAutonomyAgentContext,
+  TriadAutonomyAgentHooks
+} from './triad-autonomy-agent-runner'
 import type * as rp from './triad-autonomy-role-policy'
 import type { TriadGroupMergeOrchestrator } from './triad-group-merge-orchestrator'
 import * as sp from './triad-write-scope-preflight'
@@ -25,20 +29,29 @@ type GitOps = {
 }
 type Proposals = readonly rp.TriadAutonomyProposal[]
 type Delta = { sessionId: string; text: string }
-type Hooks = { readonly isPauseRequested: () => boolean }
+type Hooks = TriadAutonomyAgentHooks
 type GateRes = { ok: boolean; detail?: string }
 type VerifyFn = (p: string, b: string | null, g: Proposals) => Promise<GateRes> | GateRes
 
 export type TriadAutonomyHostRuntimeDeps = {
   getRateLimits: (() => Promise<RateLimitState>) | null
   readInstalledAgents: () => Promise<unknown>
-  provisionWorktree: (pid: string, gid: string) => Promise<TriadGuardResult<{ worktreeId: string }>>
-  teardownWorktree: (worktreeId: string) => Promise<TriadGuardResult>
+  provisionWorktree: (
+    pid: string,
+    gid: string,
+    proposal?: rp.TriadAutonomyProposal
+  ) => Promise<TriadGuardResult<{ worktreeId: string }>>
+  teardownWorktree: (worktreeId: string, groupId?: string) => Promise<TriadGuardResult>
+  cleanupStaleEphemeralGroups?: (projectId: string) => Promise<TriadGuardResult>
   mergeOrchestrator: Pick<TriadGroupMergeOrchestrator, 'executeBigMerge'>
   resolveTargetPath: (pid: string, branch: string | null) => Promise<string | null>
   git: GitOps
   verifyPostMerge?: VerifyFn
-  runAgent?: (req: rp.TriadAgentRequest, hooks: Hooks) => Promise<rp.TriadAgentReply>
+  runAgent?: (
+    req: rp.TriadAgentRequest,
+    hooks: Hooks,
+    ctx: TriadAutonomyAgentContext
+  ) => Promise<rp.TriadAgentReply>
   getExistingLiveBus?: () => Promise<{ emitDelta: (d: Delta) => boolean | void }> | null
   broadcastDelta?: (frame: live.TriadLiveAgentOutputFrame) => void
   semaphore?: sp.TriadHostBuildSemaphore
@@ -91,8 +104,14 @@ export function createTriadAutonomyHostRuntime(deps: TriadAutonomyHostRuntimeDep
       () => broadcast(d)
     )
   }
-  const preflightStart = (): TriadGuardResult =>
-    deps.getRateLimits ? { ok: true } : triadFail('rate_limits_unavailable', NO_LIMITS)
+  const preflightStart = (
+    input?: Pick<TriadDecodedStartAutonomyInput, 'projectId'>
+  ): TriadGuardResult | Promise<TriadGuardResult> =>
+    !deps.getRateLimits
+      ? triadFail('rate_limits_unavailable', NO_LIMITS)
+      : input?.projectId && deps.cleanupStaleEphemeralGroups
+        ? deps.cleanupStaleEphemeralGroups(input.projectId)
+        : { ok: true }
 
   const bigMerge = async (projectId: string, groupIds: readonly string[]) => {
     const req = { projectId, groupIds: [...groupIds], snapshotDirtyGroups: true }
@@ -159,20 +178,24 @@ export function createTriadAutonomyHostRuntime(deps: TriadAutonomyHostRuntimeDep
       : failGate('post_merge_verifier_unconfigured')
   }
 
-  const runEngine = (input: TriadDecodedStartAutonomyInput, hooks: Hooks) =>
+  const runEngine = (input: TriadDecodedStartAutonomyInput, hooks: Hooks, runId?: string) =>
     createTriadAutonomyEngine({
       brainstormAgents: input.brainstormAgents,
       refinerySemaphore: semaphore,
       detectAgents: async () => normalizeInstalledAgentList(await deps.readInstalledAgents()),
       getRateLimits: () => deps.getRateLimits?.() ?? Promise.reject(new Error(NO_LIMITS)),
       trySameProviderSwitch: () => ({ switched: false }),
-      provisionWorktree: (g) => deps.provisionWorktree(input.projectId, g.id),
-      teardownWorktree: (_groupId, id) => deps.teardownWorktree(id),
+      provisionWorktree: (g) => deps.provisionWorktree(input.projectId, g.id, g),
+      teardownWorktree: (groupId, id) => deps.teardownWorktree(id, groupId),
+      isPauseRequested: hooks.isPauseRequested,
       bigMerge,
       runRefineryGate,
       runAgent: async (req) =>
         deps.runAgent
-          ? deps.runAgent(req, hooks)
+          ? deps.runAgent(req, hooks, {
+              projectId: input.projectId,
+              ...(runId ? { runId } : {})
+            })
           : { error: hooks.isPauseRequested() ? 'user-paused' : NO_AGENT }
     }).run({ projectId: input.projectId, goal: input.goal, policy: input.policy })
 

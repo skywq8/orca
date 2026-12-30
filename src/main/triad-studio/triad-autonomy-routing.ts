@@ -1,3 +1,4 @@
+import { errorMessage } from '../../shared/errors/error-message'
 import type { RateLimitState } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   TriadAutonomyCritiqueItem,
@@ -60,6 +61,7 @@ export type TriadAutonomyEngineDeps = {
   bigMerge?: (p: string, g: readonly string[]) => MergeResult
   provisionWorktree?: (g: TriadAutonomyProposal) => TreeResult
   teardownWorktree?: (groupId: string, worktreeId: string) => Promise<TriadGuardResult>
+  isPauseRequested?: () => boolean
   detectAgents: () => Promise<readonly string[]> | readonly string[]
   getRateLimits: () => Promise<RateLimitState> | RateLimitState
   brainstormAgents?: readonly string[]
@@ -210,4 +212,52 @@ export async function resolveBrainstormAgents(deps: TriadAutonomyEngineDeps) {
     }
   }
   return { agents: [...agents], exhausted: agents.size === 0 }
+}
+
+export type TriadPreparedGroup = { group: TriadAutonomyProposal; worktreeId?: string }
+
+export async function runAutonomyCleanup(
+  down: TriadAutonomyEngineDeps['teardownWorktree'],
+  items: readonly TriadPreparedGroup[]
+): Promise<string | null> {
+  if (!down || items.length === 0) {
+    return null
+  }
+  const fail = (e: unknown) => ({
+    ok: false as const,
+    code: 'teardown_threw',
+    message: errorMessage(e)
+  })
+  const results = await Promise.all(
+    items.map(async (item) => {
+      if (!item.worktreeId) {
+        return { ok: true as const }
+      }
+      try {
+        return await down(item.group.id, item.worktreeId)
+      } catch (e) {
+        return fail(e)
+      }
+    })
+  )
+  const errs = results.flatMap((r) => (r.ok ? [] : [`${r.code}: ${r.message}`]))
+  return errs.length > 0 ? errs.join('; ') : null
+}
+
+export async function provisionAutonomyGroups(
+  fn: TriadAutonomyEngineDeps['provisionWorktree'],
+  prep: readonly TriadPreparedGroup[],
+  checkPause: () => void
+): Promise<void> {
+  if (!fn) {
+    throw new LoopStop('tool-gate-failed', 'provisionWorktree is required for isolated tiers.')
+  }
+  for (const item of prep) {
+    checkPause()
+    const p = await fn(item.group)
+    if (!p.ok) {
+      throw new Error(`${p.code}: ${p.message}`)
+    }
+    item.worktreeId = p.value.worktreeId
+  }
 }

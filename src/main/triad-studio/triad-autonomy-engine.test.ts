@@ -84,6 +84,11 @@ function proposal(overrides: Partial<TriadAutonomyProposal> = {}): TriadAutonomy
   }
 }
 
+const withA = (a: readonly string[]) => ({
+  detectAgents: () => [...a],
+  getRateLimits: () => rateLimitsWith(a)
+})
+
 function engineDeps(overrides: Partial<TriadAutonomyEngineDeps> = {}): TriadAutonomyEngineDeps {
   return {
     runAgent: async () => ({ ok: true }),
@@ -143,12 +148,12 @@ describe('triad autonomy role policy', () => {
       { fingerprint: '', summary: '', evidence: '' }
     ])
     expect(result.modifiesAgentsMd).toBe(false)
-    expect(result.candidates).toHaveLength(3)
     expect(result.candidates.map((item) => item.summary)).toEqual(['Fix flaky', 'two', 'Third'])
-    expect(result.lines).toHaveLength(3)
-    expect(result.lines[0]).toBe('- [pitfall-candidate] Fix flaky | round 1')
-    expect(result.lines[1]).toBe('- [pitfall-candidate] two | only evidence')
-    expect(result.lines[2]).toBe('- [pitfall-candidate] Third | three')
+    expect(result.lines).toEqual([
+      '- [pitfall-candidate] Fix flaky | round 1',
+      '- [pitfall-candidate] two | only evidence',
+      '- [pitfall-candidate] Third | three'
+    ])
   })
 })
 
@@ -165,18 +170,18 @@ describe('triad autonomy engine', () => {
       brainstormAgents: ['claude', 'codex'],
       detectAgents: () => ['claude', 'codex', 'dsh'],
       getRateLimits: () => rateLimitsWith(['claude', 'codex', 'deepseek']),
-      provisionWorktree: async () => {
-        provisionCalls += 1
-        return { ok: true, value: { worktreeId: 'w1' } }
-      },
-      bigMerge: async () => {
-        mergeCalls += 1
-        return { ok: true, value: { integrationBranch: 'triad/integration' } }
-      },
-      runRefineryGate: async (projectId, branch, groups) => {
-        refineryArgs = { projectId, branch, ids: groups.map((item) => item.id) }
-        return { ok: true }
-      },
+      provisionWorktree: async () => ({
+        ok: true,
+        value: { worktreeId: `w${(provisionCalls += 1)}` }
+      }),
+      bigMerge: async () => ({
+        ok: true,
+        value: { integrationBranch: `triad/integration-${(mergeCalls += 1)}` }
+      }),
+      runRefineryGate: async (projectId, branch, groups) => (
+        (refineryArgs = { projectId, branch, ids: groups.map((item) => item.id) }),
+        { ok: true }
+      ),
       runAgent: async (request) => {
         requests.push(request)
         if (request.prompt.startsWith('[brainstorm]')) {
@@ -253,11 +258,15 @@ describe('triad autonomy engine', () => {
     expect(verifierRequest?.prompt).toContain(
       'path: .claude/results/proj-main-verify.json\nstatus: executed'
     )
-    expect(verifierRequest?.prompt).not.toContain('EXECUTOR-SECRET-COT')
-    expect(verifierRequest?.prompt).not.toContain('PLANNER-COT-1')
-    expect(verifierRequest?.prompt).not.toContain('PLANNER-COT-2')
-    expect(verifierRequest?.prompt).not.toContain('RED-COT')
-    expect(verifierRequest?.prompt).not.toContain('REVISE-COT')
+    for (const secret of [
+      'EXECUTOR-SECRET-COT',
+      'PLANNER-COT-1',
+      'PLANNER-COT-2',
+      'RED-COT',
+      'REVISE-COT'
+    ]) {
+      expect(verifierRequest?.prompt).not.toContain(secret)
+    }
     const planRequests = requests.filter(
       (item) => item.launchEnvelope.chatOptions?.interactionMode === 'plan'
     )
@@ -268,81 +277,71 @@ describe('triad autonomy engine', () => {
     expect(
       planRequests.every((item) => item.launchEnvelope.chatOptions?.permissionMode === 'ask')
     ).toBe(true)
-    expect(execRequests).toHaveLength(1)
-    expect(execRequests[0]?.agent).toBe('dsh')
-    expect(provisionCalls).toBe(0)
-    expect(mergeCalls).toBe(0)
+    expect([execRequests.length, execRequests[0]?.agent, provisionCalls, mergeCalls]).toEqual([
+      1,
+      'dsh',
+      0,
+      0
+    ])
     expect(refineryArgs).toEqual({ projectId: 'proj-main', branch: null, ids: ['g2'] })
-    expect(result.status).toBe('completed')
-    expect(result.ok).toBe(true)
-    expect(result.stopReason).toBe('completed')
-    expect(result.tier).toBe('t0-solo')
-    expect(result.integrationBranch).toBeNull()
-    expect(result.refineryPassed).toBe(true)
-    expect(result.pushed).toBe(false)
-    expect(result.stoppedAtIntegrationBranch).toBe(true)
-    expect(result.completedRounds).toBe(1)
-    expect(result.totalAgentCalls).toBe(6)
-    expect(result.errorFingerprints).toEqual([])
-    expect(result.pitfallCandidates).toEqual([])
+    expect(result).toMatchObject({
+      status: 'completed',
+      ok: true,
+      stopReason: 'completed',
+      tier: 't0-solo',
+      integrationBranch: null,
+      refineryPassed: true,
+      pushed: false,
+      stoppedAtIntegrationBranch: true,
+      completedRounds: 1,
+      totalAgentCalls: 6,
+      errorFingerprints: [],
+      pitfallCandidates: []
+    })
   })
 
   it('stops cleanly on empty value proposals in continuous mode', async () => {
     let executorCalls = 0
     let refineryCalls = 0
     const deps = engineDeps({
-      detectAgents: () => ['claude'],
-      getRateLimits: () => rateLimitsWith(['claude']),
-      runAgent: async (request) => {
-        if (request.prompt.startsWith('[evidence]')) {
-          return { proposals: [proposal({ valueScore: 10 })] }
-        }
-        executorCalls += 1
-        return { ok: true }
-      },
-      runRefineryGate: async () => {
-        refineryCalls += 1
-        return { ok: true }
-      }
+      ...withA(['claude']),
+      runAgent: async (r) =>
+        r.prompt.startsWith('[evidence]')
+          ? { proposals: [proposal({ valueScore: 10 })] }
+          : { ok: Boolean((executorCalls += 1)) },
+      runRefineryGate: async () => ({ ok: Boolean((refineryCalls += 1)) })
     })
     const result = await createTriadAutonomyEngine(deps).run({
       projectId: 'p-empty',
       goal: 'No value',
       policy: { limits: { maxTotalRounds: null } }
     })
-    expect(executorCalls).toBe(0)
-    expect(refineryCalls).toBe(0)
-    expect(result.status).toBe('stopped')
-    expect(result.ok).toBe(true)
-    expect(result.stopReason).toBe('value-gate-empty')
-    expect(result.totalAgentCalls).toBe(1)
-    expect(result.tier).toBeNull()
+    expect([executorCalls, refineryCalls]).toEqual([0, 0])
+    expect(result).toMatchObject({
+      status: 'stopped',
+      ok: true,
+      stopReason: 'value-gate-empty',
+      totalAgentCalls: 1,
+      tier: null
+    })
   })
 
   it('uses layer 1 switch after quota health probe and skips account fallback', async () => {
     const events: string[] = []
     const requests: TriadAgentRequest[] = []
     const fallbackCalls: string[] = []
+    const rec = (k: string) => () => (fallbackCalls.push(k), { switched: false as const })
     const deps = engineDeps({
       detectAgents: () => ['claude', 'codex', 'dsh'],
-      getRateLimits: () => {
-        events.push('quota-probe')
-        return rateLimitsWith(['codex', 'deepseek'])
-      },
-      trySameProviderSwitch: (tier, agent) => {
-        events.push('layer1')
-        return tier === 'planner' && agent === 'claude'
+      getRateLimits: () => (events.push('quota-probe'), rateLimitsWith(['codex', 'deepseek'])),
+      trySameProviderSwitch: (tier, agent) => (
+        events.push('layer1'),
+        tier === 'planner' && agent === 'claude'
           ? { switched: true, agent: 'codex' }
           : { switched: false }
-      },
-      switchAccountAfterLimit: () => {
-        fallbackCalls.push('account')
-        return { switched: false }
-      },
-      switchAntigravityAfterLimit: () => {
-        fallbackCalls.push('antigravity')
-        return { switched: false }
-      },
+      ),
+      switchAccountAfterLimit: rec('account'),
+      switchAntigravityAfterLimit: rec('antigravity'),
       runAgent: simpleAgent(requests)
     })
     const result = await createTriadAutonomyEngine(deps).run({
@@ -350,13 +349,10 @@ describe('triad autonomy engine', () => {
       goal: 'Switch',
       policy: { mode: 'evidence' }
     })
-    const plannerRequest = requests.find((item) => item.prompt.startsWith('[evidence]'))
-    expect(plannerRequest?.agent).toBe('codex')
+    expect(requests.find((item) => item.prompt.startsWith('[evidence]'))?.agent).toBe('codex')
     expect(events[0]).toBe('quota-probe')
-    expect(events.indexOf('layer1')).toBeGreaterThan(0)
     expect(events.indexOf('layer1')).toBeGreaterThan(events.indexOf('quota-probe'))
-    expect(fallbackCalls).toEqual([])
-    expect(result.status).toBe('completed')
+    expect([fallbackCalls, result.status]).toEqual([[], 'completed'])
   })
 
   it('keeps healthy accounts without invoking layer 1 switching', async () => {
@@ -364,13 +360,14 @@ describe('triad autonomy engine', () => {
     const deps = engineDeps({
       detectAgents: () => ['claude', 'codex', 'dsh'],
       getRateLimits: () => rateLimitsWith(['claude', 'codex', 'deepseek']),
-      trySameProviderSwitch: (tier, agent) => {
-        switches.push(`${tier}:${agent}`)
-        return { switched: true, agent: 'codex' }
-      }
+      trySameProviderSwitch: (t, a) => (
+        switches.push(`${t}:${a}`),
+        { switched: true, agent: 'codex' }
+      )
     })
-    const routed = await routeRoleAgent(deps, { key: 'planner', cur: 'claude', ex: '', h: false })
-    expect(routed).toEqual({ agent: 'claude', exhausted: false })
+    expect(await routeRoleAgent(deps, { key: 'planner', cur: 'claude', ex: '', h: false })).toEqual(
+      { agent: 'claude', exhausted: false }
+    )
     expect(switches).toEqual([])
   })
 
@@ -385,13 +382,15 @@ describe('triad autonomy engine', () => {
       const deps = engineDeps({
         detectAgents: () => ['claude', 'codex', 'deepseek'],
         getRateLimits: () => rateLimitsWith(['codex', 'deepseek']),
-        trySameProviderSwitch: (tier, agent) => {
-          switches.push(`${tier}:${agent}`)
-          return next === null ? { switched: false } : { switched: true, agent: next }
-        }
+        trySameProviderSwitch: (t, a) => (
+          switches.push(`${t}:${a}`),
+          next === null ? { switched: false } : { switched: true, agent: next }
+        )
       })
-      const routed = await routeRoleAgent(deps, { key: 'planner', cur: 'claude', ex, h })
-      expect(routed).toEqual({ agent: expected, exhausted: false })
+      expect(await routeRoleAgent(deps, { key: 'planner', cur: 'claude', ex, h })).toEqual({
+        agent: expected,
+        exhausted: false
+      })
       expect(switches).toEqual(['planner:claude'])
     }
   })
@@ -402,39 +401,36 @@ describe('triad autonomy engine', () => {
       brainstormAgents: ['  Claude  ', 'CLAUDE', '   ', 'codex', 'ghost', 'deepseek'],
       detectAgents: () => [' claude ', 'codex', 'deepseek', ''],
       getRateLimits: () => rateLimitsWith(['claude', 'deepseek']),
-      trySameProviderSwitch: (tier, agent) => {
-        switchCalls.push(`${tier}:${agent}`)
-        return agent === 'codex' ? { switched: true, agent: 'deepseek' } : { switched: false }
-      }
+      trySameProviderSwitch: (t, a) => (
+        switchCalls.push(`${t}:${a}`),
+        a === 'codex' ? { switched: true, agent: 'deepseek' } : { switched: false }
+      )
     })
-    const resolved = await resolveBrainstormAgents(deps)
-    expect(resolved).toEqual({ agents: ['claude', 'deepseek'], exhausted: false })
+    expect(await resolveBrainstormAgents(deps)).toEqual({
+      agents: ['claude', 'deepseek'],
+      exhausted: false
+    })
     expect(switchCalls).toEqual(['planner:codex'])
     let calls = 0
     const emptyDeps = engineDeps({
       brainstormAgents: ['  ', 'ghost', 'claude'],
       detectAgents: () => [' claude '],
       getRateLimits: () => rateLimitsWith([]),
-      trySameProviderSwitch: (tier, agent) => {
-        switchCalls.push(`${tier}:${agent}`)
-        return { switched: false }
-      },
-      runAgent: async () => {
-        calls += 1
-        return { proposals: [proposal()] }
-      }
+      trySameProviderSwitch: (t, a) => (switchCalls.push(`${t}:${a}`), { switched: false }),
+      runAgent: async () => ({ proposals: ((calls += 1), [proposal()]) })
     })
     const result = await createTriadAutonomyEngine(emptyDeps).run({
       projectId: 'p-brainstorm-empty',
       goal: 'Empty brainstorm',
       policy: { mode: 'brainstorm', limits: { maxTotalRounds: null } }
     })
-    expect(calls).toBe(0)
-    expect(switchCalls).toEqual(['planner:codex', 'planner:claude'])
-    expect(result.status).toBe('stopped')
-    expect(result.ok).toBe(false)
-    expect(result.stopReason).toBe('quota-exhausted')
-    expect(result.totalAgentCalls).toBe(0)
+    expect([calls, switchCalls]).toEqual([0, ['planner:codex', 'planner:claude']])
+    expect(result).toMatchObject({
+      status: 'stopped',
+      ok: false,
+      stopReason: 'quota-exhausted',
+      totalAgentCalls: 0
+    })
   })
 
   it('batches parallel groups to maxParallelGroups without dropping proposals', async () => {
@@ -450,8 +446,7 @@ describe('triad autonomy engine', () => {
     const mergeCalls: string[] = []
     const refineryCalls: string[] = []
     const deps = engineDeps({
-      detectAgents: () => ['claude', 'deepseek'],
-      getRateLimits: () => rateLimitsWith(['claude', 'deepseek']),
+      ...withA(['claude', 'deepseek']),
       provisionWorktree: async (group) => ({ ok: true, value: { worktreeId: `w-${group.id}` } }),
       teardownWorktree: async (groupId, worktreeId) => {
         tornDown.push(`${groupId}:${worktreeId}`)
@@ -503,20 +498,21 @@ describe('triad autonomy engine', () => {
     expect(tornDown).toEqual(['g1:w-g1', 'g2:w-g2', 'g3:w-g3', 'g4:w-g4'])
     expect(mergeCalls).toEqual(['p-batch:g1,g2,g3,g4'])
     expect(refineryCalls).toEqual(['p-batch:triad/int-batch:g1,g2,g3,g4'])
-    expect(result.status).toBe('completed')
-    expect(result.ok).toBe(true)
-    expect(result.tier).toBe('t2-squad')
-    expect(result.integrationBranch).toBe('triad/int-batch')
-    expect(result.refineryPassed).toBe(true)
-    expect(result.totalAgentCalls).toBe(7)
+    expect(result).toMatchObject({
+      status: 'completed',
+      ok: true,
+      tier: 't2-squad',
+      integrationBranch: 'triad/int-batch',
+      refineryPassed: true,
+      totalAgentCalls: 7
+    })
   })
 
   it('fails closed when an isolated tier lacks provisionWorktree', async () => {
     const requests: TriadAgentRequest[] = []
     let executorCalls = 0
     const deps = engineDeps({
-      detectAgents: () => ['claude', 'deepseek'],
-      getRateLimits: () => rateLimitsWith(['claude', 'deepseek']),
+      ...withA(['claude', 'deepseek']),
       runAgent: async (request) => {
         requests.push(request)
         if (request.prompt.startsWith('[evidence]')) {
@@ -541,36 +537,30 @@ describe('triad autonomy engine', () => {
     })
     expect(executorCalls).toBe(0)
     expect(requests).toHaveLength(2)
-    expect(result.status).toBe('failed')
-    expect(result.ok).toBe(false)
-    expect(result.stopReason).toBe('tool-gate-failed')
-    expect(result.tier).toBe('t2-squad')
-    expect(result.refineryPassed).toBe(false)
-    expect(result.totalAgentCalls).toBe(2)
+    expect(result).toMatchObject({
+      status: 'failed',
+      ok: false,
+      stopReason: 'tool-gate-failed',
+      tier: 't2-squad',
+      refineryPassed: false,
+      totalAgentCalls: 2
+    })
   })
 
   it('excludes executor and prefers a heterogeneous verifier', async () => {
     const requests: TriadAgentRequest[] = []
     const deps = engineDeps({
-      detectAgents: () => ['claude', 'deepseek'],
-      getRateLimits: () => rateLimitsWith(['claude', 'deepseek']),
+      ...withA(['claude', 'deepseek']),
       runAgent: simpleAgent(requests)
     })
-    const result = await createTriadAutonomyEngine(deps).run({
-      projectId: 'p-hetero',
-      goal: 'Hetero'
-    })
-    const plannerRequest = requests.find((item) => item.prompt.startsWith('[evidence]'))
-    const criticRequest = requests.find((item) => item.prompt.startsWith('[red-team]'))
-    const executorRequest = requests.find((item) => item.prompt === 'Ship feature')
-    const verifierRequest = requests.find((item) =>
-      item.prompt.startsWith('You are an independent verifier.')
-    )
-    expect(plannerRequest?.agent).toBe('claude')
-    expect(criticRequest?.agent).toBe('deepseek')
-    expect(executorRequest?.agent).toBe('deepseek')
-    expect(verifierRequest?.agent).toBe('claude')
-    expect(verifierRequest?.agent).not.toBe(executorRequest?.agent)
+    const result = await createTriadAutonomyEngine(deps).run({ projectId: 'p-hetero', goal: 'H' })
+    const find = (p: string) => requests.find((item) => item.prompt.startsWith(p))
+    expect([
+      find('[evidence]')?.agent,
+      find('[red-team]')?.agent,
+      requests.find((item) => item.prompt === 'Ship feature')?.agent,
+      find('You are an independent verifier.')?.agent
+    ]).toEqual(['claude', 'deepseek', 'deepseek', 'claude'])
     expect(result.status).toBe('completed')
   })
 
@@ -580,14 +570,7 @@ describe('triad autonomy engine', () => {
     let maxActive = 0
     let started = 0
     const gates: { resolve: () => void }[] = []
-    let signalFirst: () => void = () => undefined
-    let signalSecond: () => void = () => undefined
-    const firstStarted = new Promise<void>((resolve) => {
-      signalFirst = () => resolve()
-    })
-    const secondStarted = new Promise<void>((resolve) => {
-      signalSecond = () => resolve()
-    })
+    const [firstStarted, secondStarted] = [deferred(), deferred()]
     const makeDeps = (projectId: string): TriadAutonomyEngineDeps =>
       engineDeps({
         refinerySemaphore: semaphore,
@@ -599,37 +582,31 @@ describe('triad autonomy engine', () => {
           const gate = deferred()
           gates.push(gate)
           if (started === 1) {
-            signalFirst()
+            firstStarted.resolve()
           }
           if (started === 2) {
-            signalSecond()
+            secondStarted.resolve()
           }
           await gate.promise
           active -= 1
           return { ok: true }
         }
       })
-    const firstRun = createTriadAutonomyEngine(makeDeps('p-1')).run({
-      projectId: 'p-1',
-      goal: 'G1'
-    })
-    const secondRun = createTriadAutonomyEngine(makeDeps('p-2')).run({
-      projectId: 'p-2',
-      goal: 'G2'
-    })
-    await firstStarted
-    expect(started).toBe(1)
-    expect(active).toBe(1)
+    const runOne = (p: string, g: string) =>
+      createTriadAutonomyEngine(makeDeps(p)).run({ projectId: p, goal: g })
+    const [firstRun, secondRun] = [runOne('p-1', 'G1'), runOne('p-2', 'G2')]
+    await firstStarted.promise
+    expect([started, active]).toEqual([1, 1])
     gates[0]?.resolve()
-    await secondStarted
-    expect(started).toBe(2)
-    expect(active).toBe(1)
-    expect(maxActive).toBe(1)
+    await secondStarted.promise
+    expect([started, active, maxActive]).toEqual([2, 1, 1])
     gates[1]?.resolve()
     const [firstResult, secondResult] = await Promise.all([firstRun, secondRun])
-    expect(firstResult.status).toBe('completed')
-    expect(secondResult.status).toBe('completed')
-    expect(maxActive).toBe(1)
+    expect([firstResult.status, secondResult.status, maxActive]).toEqual([
+      'completed',
+      'completed',
+      1
+    ])
   })
 
   it('fails closed when refinery rejects and never invokes push or main actions', async () => {
@@ -638,30 +615,26 @@ describe('triad autonomy engine', () => {
     let provisionCalls = 0
     let mergeCalls = 0
     const forbidden = {
-      push: () => {
-        forbiddenCalls.push('push')
-      },
-      touchMain: () => {
-        forbiddenCalls.push('main')
-      }
+      push: () => forbiddenCalls.push('push'),
+      touchMain: () => forbiddenCalls.push('main')
     }
     const deps: TriadAutonomyEngineDeps = {
       ...engineDeps({
-        detectAgents: () => ['claude', 'dsh'],
-        getRateLimits: () => rateLimitsWith(['claude', 'deepseek']),
-        provisionWorktree: async () => {
-          provisionCalls += 1
-          return { ok: true, value: { worktreeId: 'w1' } }
-        },
-        bigMerge: async () => {
-          mergeCalls += 1
-          return { ok: true, value: { integrationBranch: 'triad/int' } }
-        },
+        provisionWorktree: async () => ({
+          ok: true,
+          value: { worktreeId: `w${(provisionCalls += 1)}` }
+        }),
+        bigMerge: async () => ({
+          ok: true,
+          value: { integrationBranch: `triad/int-${(mergeCalls += 1)}` }
+        }),
         runAgent: simpleAgent(requests),
         runRefineryGate: async (projectId, branch, groups) => {
-          expect(projectId).toBe('p-fail')
-          expect(branch).toBeNull()
-          expect(groups.map((item) => item.id)).toEqual(['g1'])
+          expect([projectId, branch, groups.map((item) => item.id)]).toEqual([
+            'p-fail',
+            null,
+            ['g1']
+          ])
           return { ok: false, detail: 'post-merge tests red' }
         }
       }),
@@ -671,23 +644,23 @@ describe('triad autonomy engine', () => {
       projectId: 'p-fail',
       goal: 'Refinery fail'
     })
-    expect(provisionCalls).toBe(0)
-    expect(mergeCalls).toBe(0)
+    expect([provisionCalls, mergeCalls]).toEqual([0, 0])
     expect(forbiddenCalls).toEqual([])
     expect(requests).toHaveLength(4)
-    expect(result.status).toBe('failed')
-    expect(result.ok).toBe(false)
-    expect(result.stopReason).toBe('tool-gate-failed')
-    expect(result.refineryPassed).toBe(false)
-    expect(result.pushed).toBe(false)
-    expect(result.stoppedAtIntegrationBranch).toBe(true)
+    expect(result).toMatchObject({
+      status: 'failed',
+      ok: false,
+      stopReason: 'tool-gate-failed',
+      refineryPassed: false,
+      pushed: false,
+      stoppedAtIntegrationBranch: true
+    })
   })
 
   it('stops continuous mode on repeated error fingerprint and dedupes pitfall seeds', async () => {
     let calls = 0
     const deps = engineDeps({
-      detectAgents: () => ['claude'],
-      getRateLimits: () => rateLimitsWith(['claude']),
+      ...withA(['claude']),
       runAgent: async () => {
         calls += 1
         throw new Error(calls === 1 ? 'Boom at line 12' : 'Boom at line 99')
@@ -699,102 +672,153 @@ describe('triad autonomy engine', () => {
       policy: { limits: { maxTotalRounds: null } }
     })
     expect(calls).toBe(2)
-    expect(result.status).toBe('stopped')
-    expect(result.ok).toBe(false)
-    expect(result.stopReason).toBe('repeated-error-fingerprint')
-    expect(result.completedRounds).toBe(2)
-    expect(result.totalAgentCalls).toBe(2)
-    expect(result.errorFingerprints).toEqual(['boom at line <n>', 'boom at line <n>'])
+    expect(result).toMatchObject({
+      status: 'stopped',
+      ok: false,
+      stopReason: 'repeated-error-fingerprint',
+      completedRounds: 2,
+      totalAgentCalls: 2,
+      errorFingerprints: ['boom at line <n>', 'boom at line <n>']
+    })
     expect(result.pitfallCandidates).toHaveLength(1)
     expect(result.pitfallCandidates[0]?.summary).toBe('Boom at line 12')
   })
 
   it('stops continuous mode on budget and rate physical brakes', async () => {
-    const budgetDeps = engineDeps({
-      detectAgents: () => ['claude'],
-      getRateLimits: () => rateLimitsWith(['claude']),
-      runAgent: async (request) => {
-        if (request.prompt.startsWith('[evidence]')) {
-          return { proposals: [proposal()] }
-        }
-        return { ok: true }
-      }
-    })
-    const budgetResult = await createTriadAutonomyEngine(budgetDeps).run({
+    const mk = () =>
+      engineDeps({
+        ...withA(['claude']),
+        runAgent: async (r) =>
+          r.prompt.startsWith('[evidence]') ? { proposals: [proposal()] } : { ok: true }
+      })
+    const b = await createTriadAutonomyEngine(mk()).run({
       projectId: 'p-budget',
       goal: 'Budget',
       policy: { limits: { maxTotalRounds: null, maxTotalAgentCalls: 1 } }
     })
-    expect(budgetResult.status).toBe('stopped')
-    expect(budgetResult.stopReason).toBe('budget-limit')
-    expect(budgetResult.totalAgentCalls).toBe(1)
-    const rateDeps = engineDeps({
-      detectAgents: () => ['claude'],
-      getRateLimits: () => rateLimitsWith(['claude']),
-      runAgent: async (request) => {
-        if (request.prompt.startsWith('[evidence]')) {
-          return { proposals: [proposal()] }
-        }
-        return { ok: true }
-      }
-    })
-    const rateResult = await createTriadAutonomyEngine(rateDeps).run({
+    expect(b).toMatchObject({ status: 'stopped', stopReason: 'budget-limit', totalAgentCalls: 1 })
+    const r = await createTriadAutonomyEngine(mk()).run({
       projectId: 'p-rate',
       goal: 'Rate',
       policy: { limits: { maxTotalRounds: null, maxCallsPerHour: 1 } }
     })
-    expect(rateResult.status).toBe('stopped')
-    expect(rateResult.stopReason).toBe('rate-limit')
-    expect(rateResult.totalAgentCalls).toBe(1)
+    expect(r).toMatchObject({ status: 'stopped', stopReason: 'rate-limit', totalAgentCalls: 1 })
   })
 
   it('stops continuous mode on p0 disagreement and quota exhaustion', async () => {
-    let p0ExecutorCalls = 0
-    const p0Deps = engineDeps({
-      detectAgents: () => ['claude', 'codex'],
-      getRateLimits: () => rateLimitsWith(['claude', 'codex']),
-      runAgent: async (request) => {
-        if (request.prompt.startsWith('[evidence]')) {
-          return { proposals: [proposal()] }
+    let p0Exec = 0
+    const p0Crit: TriadAutonomyCritiqueItem = {
+      severity: 'P0',
+      summary: 'unsafe plan',
+      evidence: 'crit-0'
+    }
+    const p0Res = await createTriadAutonomyEngine(
+      engineDeps({
+        detectAgents: () => ['claude', 'codex'],
+        getRateLimits: () => rateLimitsWith(['claude', 'codex']),
+        runAgent: async (req) =>
+          req.prompt.startsWith('[evidence]')
+            ? { proposals: [proposal()] }
+            : req.prompt.startsWith('[red-team]')
+              ? { critiques: [p0Crit] }
+              : { ok: Boolean((p0Exec += 1)) }
+      })
+    ).run({ projectId: 'p-p0', goal: 'P0', policy: { limits: { maxTotalRounds: null } } })
+    expect(p0Exec).toBe(0)
+    expect(p0Res).toMatchObject({
+      status: 'stopped',
+      stopReason: 'p0-disagreement',
+      totalAgentCalls: 2
+    })
+    let qCalls = 0
+    const qRes = await createTriadAutonomyEngine(
+      engineDeps({
+        detectAgents: () => ['claude'],
+        getRateLimits: () => rateLimitsWith([]),
+        runAgent: async () => ({ proposals: ((qCalls += 1), [proposal()]) })
+      })
+    ).run({ projectId: 'p-quota', goal: 'Quota', policy: { limits: { maxTotalRounds: null } } })
+    expect(qCalls).toBe(0)
+    expect(qRes).toMatchObject({
+      status: 'stopped',
+      stopReason: 'quota-exhausted',
+      totalAgentCalls: 0
+    })
+  })
+
+  it('halts immediately on isPauseRequested and fails closed on teardownWorktree failure', async () => {
+    const isoAgent =
+      (onVerify?: () => void) =>
+      async (req: TriadAgentRequest): Promise<TriadAgentReply> => {
+        if (req.prompt.startsWith('[evidence]')) {
+          return { proposals: [proposal({ estimatedFiles: 5 })] }
         }
-        if (request.prompt.startsWith('[red-team]')) {
-          const critique: TriadAutonomyCritiqueItem = {
-            severity: 'P0',
-            summary: 'unsafe plan',
-            evidence: 'crit-0'
-          }
-          return { critiques: [critique] }
+        if (req.prompt.startsWith('[red-team]')) {
+          return { critiques: [] }
         }
-        p0ExecutorCalls += 1
-        return { ok: true }
+        if (req.prompt.startsWith('You are an independent verifier.')) {
+          onVerify?.()
+          return { ok: true }
+        }
+        return { ok: true, diffStat: '1 file' }
       }
+    const isoBase = {
+      provisionWorktree: async () => ({ ok: true as const, value: { worktreeId: 'wt-p' } }),
+      teardownWorktree: async () => ({ ok: true as const })
+    }
+    const runIso = (ov: Partial<TriadAutonomyEngineDeps>, projectId: string) =>
+      createTriadAutonomyEngine(engineDeps({ ...isoBase, ...ov })).run({
+        projectId,
+        goal: projectId
+      })
+    let paused = false
+    let merges = 0
+    let refineries = 0
+    const pRes = await runIso(
+      {
+        isPauseRequested: () => paused,
+        bigMerge: async () => ({ ok: true, value: { integrationBranch: `m-${(merges += 1)}` } }),
+        runRefineryGate: async () => ({ ok: Boolean((refineries += 1)) }),
+        runAgent: isoAgent(() => void (paused = true))
+      },
+      'p-pause'
+    )
+    expect([merges, refineries]).toEqual([0, 0])
+    expect(pRes).toMatchObject({
+      status: 'stopped',
+      stopReason: 'user-paused',
+      errorFingerprints: [],
+      completedRounds: 0
     })
-    const p0Result = await createTriadAutonomyEngine(p0Deps).run({
-      projectId: 'p-p0',
-      goal: 'P0',
-      policy: { limits: { maxTotalRounds: null } }
+
+    let mergePaused = false
+    const mpRes = await runIso(
+      {
+        isPauseRequested: () => mergePaused,
+        bigMerge: async () => {
+          mergePaused = true
+          return { ok: false, code: 'conflict', message: 'merge conflicted' }
+        },
+        runAgent: isoAgent()
+      },
+      'p-merge-pause'
+    )
+    expect(mpRes).toMatchObject({
+      status: 'stopped',
+      stopReason: 'user-paused',
+      errorFingerprints: []
     })
-    expect(p0ExecutorCalls).toBe(0)
-    expect(p0Result.status).toBe('stopped')
-    expect(p0Result.stopReason).toBe('p0-disagreement')
-    expect(p0Result.totalAgentCalls).toBe(2)
-    let quotaAgentCalls = 0
-    const quotaDeps = engineDeps({
-      detectAgents: () => ['claude'],
-      getRateLimits: () => rateLimitsWith([]),
-      runAgent: async () => {
-        quotaAgentCalls += 1
-        return { proposals: [proposal()] }
-      }
-    })
-    const quotaResult = await createTriadAutonomyEngine(quotaDeps).run({
-      projectId: 'p-quota',
-      goal: 'Quota',
-      policy: { limits: { maxTotalRounds: null } }
-    })
-    expect(quotaAgentCalls).toBe(0)
-    expect(quotaResult.status).toBe('stopped')
-    expect(quotaResult.stopReason).toBe('quota-exhausted')
-    expect(quotaResult.totalAgentCalls).toBe(0)
+
+    const tdRes = await runIso(
+      {
+        teardownWorktree: async () => ({ ok: false, code: 'rm_busy', message: 'locked' }),
+        bigMerge: async () => ({ ok: true, value: { integrationBranch: 'triad-merge-busy' } }),
+        runRefineryGate: async () => ({ ok: Boolean((refineries += 1)) }),
+        runAgent: isoAgent()
+      },
+      'p-td-fail'
+    )
+    expect(refineries).toBe(0)
+    expect(tdRes).toMatchObject({ ok: false, status: 'failed', stopReason: 'tool-gate-failed' })
   })
 })
